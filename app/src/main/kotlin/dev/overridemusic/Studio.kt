@@ -39,9 +39,9 @@ fun SpinCard(onPlay: () -> Unit, controls: Boolean = true) {
     val shape = RoundedCornerShape(31.dp)
     val count = m.mix.size
     val mins = (m.mix.sumOf(Mix::seconds)+30)/60
-    val pink = Color(0xFFFF4F97)
+    val lavender = BrandMid
     val dark = lerp(Ink,tone,.11f)
-    val edge = lerp(tone,pink,.58f)
+    val edge = lerp(tone,BrandDeep,.58f)
     Box(Modifier.padding(horizontal=17.dp,vertical=5.dp).fillMaxWidth()
         .clip(shape).background(Brush.linearGradient(listOf(Surface1,dark,edge)))
         .border(1.dp, White.copy(.15f),shape)) {
@@ -53,7 +53,7 @@ fun SpinCard(onPlay: () -> Unit, controls: Boolean = true) {
             vinyl(c,r,turn.value,tone)
             rotate(-32f,c) {
                 val p = c-Offset(r*1.42f,r*.38f)
-                drawArc(Brush.horizontalGradient(listOf(pink,tone,White)), 0f,190f,false,p,Size(r*2.84f,r*.76f),
+                drawArc(Brush.horizontalGradient(listOf(lavender,tone,White)), 0f,190f,false,p,Size(r*2.84f,r*.76f),
                     style=Stroke(1.2.dp.toPx()))
             }
             star(c-Offset(r*.86f,r*.51f),r*.124f)
@@ -137,8 +137,7 @@ fun LikedSleeve(modifier: Modifier) {
             vinyl(c,r,turn.value,tone)
         }
         Box(Modifier.fillMaxHeight().aspectRatio(1f).rotate(-9f).shadow(6.dp,RoundedCornerShape(13.dp))
-            .clip(RoundedCornerShape(13.dp)).background(Brush.linearGradient(listOf(Color(0xFFFFDF91),tone,
-                Color(0xFFFF529D), Color(0xFF924CF4))))) {
+            .clip(RoundedCornerShape(13.dp)).background(Brush.linearGradient(listOf(BrandLight,tone,BrandMid,BrandDeep)))) {
             Canvas(Modifier.matchParentSize()) {
                 repeat(14) { drawCircle(Ink.copy(.85f), size.width*(.26f+it*.054f),
                     Offset(size.width,size.height), style=Stroke(size.width*.024f)) }

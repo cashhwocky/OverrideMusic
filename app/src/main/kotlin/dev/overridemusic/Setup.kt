@@ -20,10 +20,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.*
 
-private val Peach = Color(0xFFFFDD84)
-private val Rose = Color(0xFFFA4386)
-private val Violet = Color(0xFF8462FF)
-
 @Composable
 internal fun phase(): State<Float> = rememberInfiniteTransition(label = "Turntable").animateFloat(
     0f, 360f, infiniteRepeatable(tween(22000, easing = LinearEasing)), label = "Spin"
@@ -44,12 +40,12 @@ internal fun DrawScope.star(p: Offset, r: Float) {
 /** The grooves are static reflections. Only the label and the vinyl's highlights turn. */
 internal fun DrawScope.vinyl(c: Offset, r: Float, turn: Float, tone: Color) {
     val dark = Color(0xFF0B0912)
-    drawCircle(Brush.linearGradient(listOf(Peach, tone, Rose, Violet), c - Offset(r,r), c + Offset(r,r)), r, c)
+    drawCircle(Brush.linearGradient(listOf(BrandLight, tone, BrandMid, BrandDeep), c - Offset(r,r), c + Offset(r,r)), r, c)
     drawCircle(dark, r*.987f, c)
     rotate(turn*.15f, c) {
         drawCircle(Brush.sweepGradient(listOf(
-            dark, Color(0xFF302534), Color(0xFF876975), Color(0xFF3C3042), dark, dark,
-            Color(0xFF362740), Color(0xFF88684F), Color(0xFF392633), dark, dark), c), r*.966f, c)
+            dark, Color(0xFF30273F), Color(0xFF8678A7), Color(0xFF393045), dark, dark,
+            Color(0xFF302640), Color(0xFF64578C), Color(0xFF30283C), dark, dark), c), r*.966f, c)
     }
     repeat(63) { i ->
         val width = if (i % 13 == 0) 2.1f else .8f
@@ -58,7 +54,7 @@ internal fun DrawScope.vinyl(c: Offset, r: Float, turn: Float, tone: Color) {
     drawCircle(Color.Black, r*.37f, c)
     rotate(turn, c) {
         val label = r*.342f
-        drawCircle(Brush.linearGradient(listOf(Peach, tone, Rose), c - Offset(label,label*.6f), c+Offset(label,label)), label, c)
+        drawCircle(Brush.linearGradient(listOf(BrandLight, tone, BrandMid), c - Offset(label,label*.6f), c+Offset(label,label)), label, c)
         drawCircle(Ink.copy(alpha=.35f), label*.88f, c, style = Stroke(r*.003f))
         for (i in 0..46) {
             rotate(i*7.66f, c) {
@@ -94,15 +90,15 @@ private fun RecordScene(page: Int, modifier: Modifier) {
             }
             rotate(-24f, c) {
                 val p = c-Offset(u*.686f,u*.155f)
-                drawOval(Brush.horizontalGradient(listOf(Rose,tone,Peach)), p, Size(u*1.372f,u*.31f), style = Stroke(1.dp.toPx()))
+                drawOval(Brush.horizontalGradient(listOf(BrandMid,tone,BrandLight)), p, Size(u*1.372f,u*.31f), style = Stroke(1.dp.toPx()))
             }
             vinyl(c, r, angle, tone)
             rotate(-24f, c) {
                 val p = c-Offset(u*.686f,u*.155f)
-                drawArc(Brush.linearGradient(listOf(Rose,tone,Peach)), 0f,180f,false,p, Size(u*1.372f,u*.31f),
+                drawArc(Brush.linearGradient(listOf(BrandMid,tone,BrandLight)), 0f,180f,false,p, Size(u*1.372f,u*.31f),
                     style=Stroke(1.6.dp.toPx()))
                 val pt = c+Offset(cos(1.7f+sin(t*2)*1.28f)*u*.686f, sin(1.7f+sin(t*2)*1.28f)*u*.155f)
-                drawCircle(Peach, u*.017f, pt)
+                drawCircle(BrandLight, u*.017f, pt)
                 drawCircle(White, u*.009f, pt)
             }
             star(c + Offset(.378f*u, -.327f*u), u*(.055f+.012f*sin(t*5)))
@@ -115,7 +111,7 @@ private fun RecordScene(page: Int, modifier: Modifier) {
                 val p = c-Offset(u*.437f,u*.265f)
                 val box = Size(side,side)
                 val rect = Rect(p, box)
-                drawRoundRect(Brush.linearGradient(listOf(Peach,tone,Rose,Violet),p,rect.bottomRight), p, box,CornerRadius(u*.054f))
+                drawRoundRect(Brush.linearGradient(listOf(BrandLight,tone,BrandMid,BrandDeep),p,rect.bottomRight), p, box,CornerRadius(u*.054f))
                 clipPath(Path().apply { addRoundRect(RoundRect(rect, CornerRadius(u*.054f))) }) {
                     repeat(25) {
                         drawCircle(Ink.copy(alpha=.75f), side*(.215f+it*.029f),rect.bottomRight,
@@ -152,7 +148,7 @@ private fun DemoPlayer(modifier: Modifier) {
             .border(1.dp, White.copy(.16f), RoundedCornerShape(32.dp)).padding(22.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Canvas(Modifier.size(66.dp).clip(RoundedCornerShape(15.dp))
-                    .background(Brush.linearGradient(listOf(Peach,tone,Rose)))) {
+                    .background(Brush.linearGradient(listOf(BrandLight,tone,BrandMid)))) {
                     repeat(14) { drawCircle(Ink, size.width*(.09f+it*.067f),Offset(size.width*.63f,size.height*.8f),
                         style=Stroke(size.width*.03f)) }
                 }
@@ -196,7 +192,7 @@ fun Setup() {
     Box(Modifier.fillMaxSize().background(Ink)) {
         Canvas(Modifier.matchParentSize()) {
             val c = Offset(size.width*.55f,size.height*.31f)
-            drawCircle(Brush.radialGradient(listOf(tone.copy(.44f), Rose.copy(.16f), Color.Transparent),
+            drawCircle(Brush.radialGradient(listOf(tone.copy(.44f), BrandMid.copy(.16f), Color.Transparent),
                 c,size.width*.76f),size.width*.8f,c)
         }
         Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).fillMaxSize().padding(vertical=12.dp),

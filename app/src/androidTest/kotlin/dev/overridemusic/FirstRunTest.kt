@@ -35,10 +35,18 @@ class FirstRunTest {
     }
 
     @Test fun guestSetupAndPlayback() {
+        ui.runOnIdle { assertEquals(DEFAULT_ACCENT, ui.activity.model.accent) }
         shot("welcome")
         tap("Get started")
         ui.onNodeWithContentDescription("Mint").performClick()
         ui.runOnIdle { assertEquals(2, ui.activity.model.accent) }
+        ui.onNode(hasContentDescription("Override purple") and hasClickAction(), useUnmergedTree = true).performClick()
+        ui.runOnIdle {
+            assertEquals(DEFAULT_ACCENT, ui.activity.model.accent)
+            val prefs = ui.activity.getSharedPreferences("override", android.content.Context.MODE_PRIVATE)
+            assertTrue(prefs.getBoolean("purpleBranding", false))
+            assertEquals(DEFAULT_ACCENT, prefs.getInt("accent", -1))
+        }
         shot("color")
         tap("Continue")
         shot("library")

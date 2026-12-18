@@ -21,7 +21,8 @@ class Music(app: Application) : AndroidViewModel(app) {
     val messages = events.receiveAsFlow()
     fun notify(text: String) { events.trySend(text) }
     var setup by mutableStateOf(!prefs.getBoolean("intro", false))
-    var accent by mutableIntStateOf(prefs.getInt("accent", 0))
+    var accent by mutableIntStateOf(startingAccent(
+        prefs.getInt("accent", DEFAULT_ACCENT), prefs.getBoolean("purpleBranding", false)))
         private set
     var quality by mutableStateOf(StreamQuality.load(prefs.getString("quality", null), prefs.getBoolean("saver", false)))
         private set
@@ -108,6 +109,10 @@ class Music(app: Application) : AndroidViewModel(app) {
     private var epoch = 0
 
     init {
+        // Adopt the new Override palette once. Subsequent accent changes are retained.
+        if (!prefs.getBoolean("purpleBranding", false)) {
+            prefs.edit().putBoolean("purpleBranding", true).putInt("accent", accent).apply()
+        }
         YtMusicBridge.preference = quality
         PlaybackOptions.normalize = normalize
         if (!setup) activate()
@@ -121,6 +126,7 @@ class Music(app: Application) : AndroidViewModel(app) {
     }
 
     fun choose(index: Int) {
+        if (index !in Shades.indices) return
         accent = index
         prefs.edit().putInt("accent", index).apply()
     }

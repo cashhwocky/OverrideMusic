@@ -1,9 +1,10 @@
 <resources>
     <string name="app_name">OverrideMusic</string>
-    <color name="night">#09090C</color>
+    <color name="night">#111017</color>
+    <color name="launcher_background">#141123</color>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/night</item>
-        <item name="android:colorAccent">#FF906B</item>
+        <item name="android:colorAccent">#D3B6FF</item>
         <item name="android:navigationBarColor">@color/night</item>
         <item name="android:statusBarColor">@color/night</item>
         <item name="android:fontFamily">sans</item>

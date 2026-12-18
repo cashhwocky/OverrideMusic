@@ -4,7 +4,7 @@
     <path android:pathData="M42,32 C37,32 34.8,35 33.1,40 L24,65 Q21.9,72 28.8,72 Q34,72 36.3,65 L46.2,39 Q48.6,32 42,32 Z M58.7,26 Q53.8,26 51.5,32 L35.5,75 Q33.1,82 40.5,82 Q45.7,82 47.7,76 L63.7,33 Q66.3,26 58.7,26 Z M72.4,36 Q67,33 64.5,40 L52.7,71 Q50.4,78 57.6,75 L85.7,58 Q91.8,54 86,49 Z">
         <aapt:attr name="android:fillColor">
             <gradient android:startX="28" android:startY="30" android:endX="73" android:endY="80"
-                android:startColor="#FFE78F" android:centerColor="#FF8959" android:endColor="#FA529C"/>
+                android:startColor="#FFE1FC" android:centerColor="#BC9AFF" android:endColor="#7451FF"/>
         </aapt:attr>
     </path>
 </vector>

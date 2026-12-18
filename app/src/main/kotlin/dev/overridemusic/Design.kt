@@ -28,16 +28,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import coil.compose.AsyncImage
 
-val Ink = Color(0xFF09090C)
-val Surface1 = Color(0xFF17171C)
-val Surface2 = Color(0xFF24242B)
-val Soft = Color(0xFFAFAFB9)
-val White = Color(0xFFFAF9F7)
+val Ink = Color(0xFF111017)
+val Surface1 = Color(0xFF1C1927)
+val Surface2 = Color(0xFF2C293C)
+val Soft = Color(0xFFBDB5CE)
+val White = Color(0xFFEEEAF8)
+val BrandLight = Color(0xFFFFE1FC)
+val BrandMid = Color(0xFFBC9AFF)
+val BrandDeep = Color(0xFF7451FF)
+const val DEFAULT_ACCENT = 4
 val Shades = listOf(
     "Tangerine" to Color(0xFFFF916A), "Lemon" to Color(0xFFE2F77D),
     "Mint" to Color(0xFF6FE6C0), "Glacier" to Color(0xFF83BBFF),
-    "Iris" to Color(0xFFB89AFF), "Guava" to Color(0xFFFF87BA),
+    "Override purple" to Color(0xFFD3B6FF), "Guava" to Color(0xFFFF87BA),
 )
+internal fun startingAccent(saved: Int, migrated: Boolean): Int =
+    if (migrated && saved in Shades.indices) saved else DEFAULT_ACCENT
+
 val Accent: Color @Composable get() = MaterialTheme.colorScheme.primary
 val LocalMusic = staticCompositionLocalOf<Music> { error("Missing music model") }
 val music: Music @Composable get() = LocalMusic.current
@@ -133,7 +140,7 @@ fun Art(item: Item, modifier: Modifier, radius: Int = 12) {
 @Composable
 fun Brand() {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(R.drawable.mark), null, Modifier.size(42.dp), tint = Color.Unspecified)
+        Icon(painterResource(R.drawable.mark), null, Modifier.size(38.dp), tint = Color.Unspecified)
         Label("Override", 22, 700)
         Label("Music", 22, 400, Soft)
     }

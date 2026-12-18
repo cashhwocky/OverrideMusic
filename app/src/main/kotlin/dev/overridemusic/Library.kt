@@ -14,6 +14,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.painterResource
 
 @Composable
 fun Library() {
@@ -188,7 +189,7 @@ fun Settings() {
             Column(Modifier.padding(18.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp))
                 .background(Brush.linearGradient(listOf(lerp(Ink,Accent,.23f),Surface1))).padding(21.dp)) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Album,null,Modifier.size(35.dp),Accent)
+                    Icon(painterResource(R.drawable.mark),null,Modifier.size(43.dp),tint=Color.Unspecified)
                     Spacer(Modifier.width(10.dp))
                     Label("OverrideMusic",22,700)
                     Spacer(Modifier.weight(1f))

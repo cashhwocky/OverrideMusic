@@ -4,6 +4,10 @@ An independent Android player for YouTube Music. Built in Kotlin with Jetpack Co
 
 [Get the latest APK](https://github.com/cashhwocky/OverrideMusic/releases/latest)
 
+## New in 1.2.1
+
+OverrideMusic now shares Override Browser's lavender accent, violet-tinted surfaces and purple gradient logo. The launcher foreground is smaller and centered within Android's adaptive icon. Existing installations switch to Override purple once, and the accent picker remains available.
+
 ## New in 1.2
 
 Swipe left for the next track or right for the previous one on either player. Swipe down to minimize and up on the mini player to reopen it. The cover starts full size. Tap the cover or the record button for vinyl mode.
