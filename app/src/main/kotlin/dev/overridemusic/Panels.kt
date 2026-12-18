@@ -22,7 +22,7 @@ fun Panels(p: Overlay) {
     val song = p.song
     val login = LocalLogin.current
     val context = LocalContext.current
-    val dismiss = { m.panel = null }
+    val dismiss: () -> Unit = { m.panel = null }
     val isName = p.type==Panel.NewList || p.type==Panel.Rename
     if (isName || p.type==Panel.Remove || p.type==Panel.SignOut) {
         val title = when(p.type) {

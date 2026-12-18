@@ -33,6 +33,7 @@ fun PlayerScreen(track: Item) {
             listOf(Ink.copy(.21f),Ink.copy(.48f),Ink))))
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),contentAlignment=Alignment.Center) {
             val h = maxHeight
+            val width = maxWidth
             val compact = h<680.dp
             val margin = if (compact) 20.dp else 26.dp
             Column(Modifier.widthIn(max=525.dp).fillMaxWidth().verticalScroll(rememberScrollState())
@@ -44,7 +45,7 @@ fun PlayerScreen(track: Item) {
                     Label("Now playing",17,600)
                     Glyph(Icons.Rounded.MoreHoriz,"Track options",28) { m.panel=Overlay(Panel.Options,track) }
                 }
-                val artSize = minOf(maxWidth-margin*2, (h*.46f).coerceAtLeast(225.dp),465.dp)
+                val artSize = minOf(width-margin*2, (h*.46f).coerceAtLeast(225.dp),465.dp)
                 val scale by animateFloatAsState(if(deck.active) 1f else .94f, spring(stiffness=290f),label="Cover lift")
                 Box(Modifier.size(artSize).scale(scale).shadow(18.dp,RoundedCornerShape(28.dp))
                     .pointerInput(track.id) {
