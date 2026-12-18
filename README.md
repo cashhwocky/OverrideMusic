@@ -51,3 +51,5 @@ A release needs the **same** signing key and a higher Android `versionCode`. Kee
 | `KEYSTORE_PASSWORD` | Its store password |
 
 Set `versionName` to the next three-number version and increase `versionCode` in `app/build.gradle.kts`. On main, a commit whose message starts with `Release v` runs the tests and build, signs the APK, verifies the signature and publishes the APK with its SHA-256 checksum. Other pushes never request signing credentials.
+
+On main, include `[verify-apk]` in a commit message to install the latest public APK on an Android emulator and test the setup and library screens. The workflow also checks the original signing certificate fingerprint.

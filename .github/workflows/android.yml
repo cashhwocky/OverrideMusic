@@ -6,6 +6,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  SIGNER_SHA256: 2f510ac2b8904ce56ec0a5bd290098df2f61e9a250a570cab0396ef8030a3111
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -100,69 +102,19 @@ jobs:
           mkdir -p "$RUNNER_TEMP/key" signed
           key="$RUNNER_TEMP/key/override.p12"
           trap 'rm -rf "$RUNNER_TEMP/key"' EXIT
-          if [[ -n "$STORE" && -n "$PASS" ]]; then
-            printf '%s' "$STORE" | base64 --decode > "$key"
-          else
-            # First release only. Wrap the new key for its owner before leaving this runner.
-            [[ "$version" == 1.0.0 && -z "$STORE" && -z "$PASS" && "$GITHUB_RUN_ATTEMPT" == 1 ]]
-            PASS="$(openssl rand -hex 32)"
-            echo "::add-mask::$PASS"
-            export PASS
-            keytool -genkeypair -alias override -keyalg RSA -keysize 4096 -sigalg SHA256withRSA \
-              -validity 12000 -storetype PKCS12 -keystore "$key" -storepass:env PASS \
-              -dname 'CN=OverrideMusic' -noprompt
-            printf '%s' "$PASS" > "$RUNNER_TEMP/key/password.txt"
-            cat > "$RUNNER_TEMP/recipient.crt" <<'CERTIFICATE'
-          -----BEGIN CERTIFICATE-----
-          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
-          -----END CERTIFICATE-----
-          CERTIFICATE
-            tar -C "$RUNNER_TEMP/key" -cf - override.p12 password.txt | \
-              openssl cms -encrypt -binary -aes-256-cbc -outform DER -out sealed.cms "$RUNNER_TEMP/recipient.crt"
-            echo 'backup=true' >> "$GITHUB_OUTPUT"
+          if [[ -z "$STORE" || -z "$PASS" ]]; then
+            echo "::error::Configure the original OverrideMusic signing secrets. See README.md."
+            exit 1
           fi
+          printf '%s' "$STORE" | base64 --decode > "$key"
           output="OverrideMusic-$version.apk"
           "$tools/apksigner" sign --ks "$key" --ks-pass env:PASS --ks-key-alias override \
             --out "signed/$output" "$input"
-          "$tools/apksigner" verify --verbose --print-certs "signed/$output"
+          "$tools/apksigner" verify --verbose --print-certs "signed/$output" | tee "$RUNNER_TEMP/signature"
+          grep -Fqx "Signer #1 certificate SHA-256 digest: $SIGNER_SHA256" "$RUNNER_TEMP/signature"
           cd signed
           sha256sum "$output" | tee "$output.sha256"
           ls -lh "$output"
-      - name: Preserve owner-encrypted backup
-        if: steps.sign.outputs.backup == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: sealed-backup
-          path: sealed.cms
-          retention-days: 3
-          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: verified-apk
@@ -191,3 +143,33 @@ jobs:
           gh release create "$TAG" ./*.apk ./*.sha256 --latest --repo "$GITHUB_REPOSITORY" \
             --title "OverrideMusic $TAG" --target "$GITHUB_SHA" \
             --notes "Install the signed APK on Android 8.0 or newer. You can start as a guest or connect YouTube Music for liked songs and playlist editing."
+
+  verify-installed-release:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[verify-apk]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Download the public APK and check its signature
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --pattern '*.sha256'
+          sha256sum -c ./*.sha256
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$tools/apksigner" verify --verbose --print-certs ./*.apk | tee "$RUNNER_TEMP/signature"
+          grep -Fqx "Signer #1 certificate SHA-256 digest: $SIGNER_SHA256" "$RUNNER_TEMP/signature"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exercise public APK on a clean device
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 .github/installed.py
