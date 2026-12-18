@@ -111,7 +111,8 @@ jobs:
           "$tools/apksigner" sign --ks "$key" --ks-pass env:PASS --ks-key-alias override \
             --out "signed/$output" "$input"
           "$tools/apksigner" verify --verbose --print-certs "signed/$output" | tee "$RUNNER_TEMP/signature"
-          grep -Fqx "Signer #1 certificate SHA-256 digest: $SIGNER_SHA256" "$RUNNER_TEMP/signature"
+          grep -Fqx 'Number of signers: 1' "$RUNNER_TEMP/signature"
+          [[ "$(awk '/certificate SHA-256 digest:/ { print $NF }' "$RUNNER_TEMP/signature" | sort -u)" == "$SIGNER_SHA256" ]]
           cd signed
           sha256sum "$output" | tee "$output.sha256"
           ls -lh "$output"
@@ -161,7 +162,8 @@ jobs:
           sha256sum -c ./*.sha256
           tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           "$tools/apksigner" verify --verbose --print-certs ./*.apk | tee "$RUNNER_TEMP/signature"
-          grep -Fqx "Signer #1 certificate SHA-256 digest: $SIGNER_SHA256" "$RUNNER_TEMP/signature"
+          grep -Fqx 'Number of signers: 1' "$RUNNER_TEMP/signature"
+          [[ "$(awk '/certificate SHA-256 digest:/ { print $NF }' "$RUNNER_TEMP/signature" | sort -u)" == "$SIGNER_SHA256" ]]
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
