@@ -1,7 +1,7 @@
 {
-  "version": "1.2.0",
-  "build_run": "50348725655",
-  "source": "ac1fa27af9b6418277e1eac44cbebe46105616ab",
-  "unsigned_sha256": "af20b215529f6851327fb43256263b6a45a9f8c4c4d8b4f707236369969b117f",
-  "apk_sha256": "17571245cd342ad1fec8e3dd2c22f5d230632a8e4f4b3b2680658493fbfb6467"
+  "version": "1.2.1",
+  "build_run": "50365936886",
+  "source": "98f59f9c26191085775e6aefc81ba1764542803d",
+  "unsigned_sha256": "9e238385d2bac4c8f724eedee260f51809817166d32ca57fd16894906c99fcf0",
+  "apk_sha256": "1f959f6b24f51c520b368378ff06aace7ac4d44bce0fdaeae4faf777dcb968c5"
 }
