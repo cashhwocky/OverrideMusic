@@ -4,6 +4,8 @@ An independent Android player for YouTube Music. Built in Kotlin with Jetpack Co
 
 [Get the latest APK](https://github.com/cashhwocky/OverrideMusic/releases/latest)
 
+![OverrideMusic setup showing the record, accent picker and sign-in screen](docs/setup.webp)
+
 ## Listening
 
 Choose one of six accents during setup. Start in guest mode or connect YouTube Music. Search across songs, artists, albums, playlists and videos. Video results play as audio. Swipe the player artwork to skip, use the queue to move or remove songs, or open lyrics when the music service provides them. Playback continues with the screen off.
@@ -38,3 +40,14 @@ The YouTube Music search, stream resolution, request signing and response parser
 - AndroidX, Material and Coil under Apache 2.0
 
 OverrideMusic is distributed under the [GNU GPL v3](LICENSE). YouTube and YouTube Music are trademarks of their respective owners.
+
+## Publishing an update
+
+A release needs the **same** signing key and a higher Android `versionCode`. Keep the key private. Configure the following in this repository’s GitHub Actions secrets.
+
+| Secret | Value |
+| --- | --- |
+| `KEYSTORE_BASE64` | Base64 of the original OverrideMusic PKCS12 keystore with alias `override` |
+| `KEYSTORE_PASSWORD` | Its store password |
+
+Set `versionName` to the next three-number version and increase `versionCode` in `app/build.gradle.kts`. On main, a commit whose message starts with `Release v` runs the tests and build, signs the APK, verifies the signature and publishes the APK with its SHA-256 checksum. Other pushes never request signing credentials.
