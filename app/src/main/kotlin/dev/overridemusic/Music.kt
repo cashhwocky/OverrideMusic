@@ -43,6 +43,7 @@ class Music(app: Application) : AndroidViewModel(app) {
     val deck = Deck(app, ::notify) { song ->
         recent = (listOf(song) + recent.filterNot { it.id == song.id }).take(40)
         prefs.edit().putString("recent", Catalog.encode(recent)).apply()
+        checkLike(song)
     }
     var displayVinyl by mutableStateOf(prefs.getBoolean("vinyl",false))
         private set
@@ -86,7 +87,17 @@ class Music(app: Application) : AndroidViewModel(app) {
     var searchError by mutableStateOf<String?>(null)
     var queries by mutableStateOf(prefs.getString("queries", "")!!.split('\n').filter { it.isNotBlank() })
     var likes by mutableStateOf<List<Item>>(emptyList())
-    val likedIds by derivedStateOf { likes.mapTo(hashSetOf()) { it.id } }
+    private val listedIds by derivedStateOf { likes.mapTo(hashSetOf()) { it.id } }
+    // Like state confirmed by YouTube Music for tracks you play, and song <-> video counterparts.
+    private val remoteLikes = mutableStateMapOf<String, Boolean>()
+    private val counterparts = mutableStateMapOf<String, String>()
+    private val checkedLikes = mutableSetOf<String>()
+    val likedIds by derivedStateOf {
+        val ids = listedIds.toHashSet()
+        remoteLikes.forEach { (id, on) -> if (on) ids.add(id) else ids.remove(id) }
+        counterparts.forEach { (id, other) -> if (other in ids) ids.add(id) }
+        ids
+    }
     var playlists by mutableStateOf<List<Item>>(emptyList())
     var albums by mutableStateOf<List<Item>>(emptyList())
     var artists by mutableStateOf<List<Item>>(emptyList())
@@ -165,6 +176,9 @@ class Music(app: Application) : AndroidViewModel(app) {
         prefs.edit().putBoolean("account", connected).putBoolean("intro", true).apply()
         likes = emptyList()
         overrides.clear()
+        remoteLikes.clear()
+        counterparts.clear()
+        checkedLikes.clear()
         pages.clear()
         activate()
         if (connected && deck.failed) deck.toggle()
@@ -270,6 +284,9 @@ class Music(app: Application) : AndroidViewModel(app) {
             libraryLoading = false
         }
         overrides.clear()
+        remoteLikes.clear()
+        checkedLikes.clear()
+        deck.track?.let(::checkLike)
         likesJob = viewModelScope.launch {
             likesLoading = true
             val active = this
@@ -293,18 +310,45 @@ class Music(app: Application) : AndroidViewModel(app) {
         likes = changes + items.filterNot { it.id in overrides }.distinctBy { it.id }
     }
 
+    private fun likedDirectly(id: String) = remoteLikes[id] ?: (id in listedIds)
+
+    /** Ask YouTube Music whether the playing track (or its song/video counterpart) is liked. */
+    private fun checkLike(song: Item) {
+        if (!signedIn || !checkedLikes.add(song.id)) return
+        val request = epoch
+        viewModelScope.launch {
+            try {
+                val info = withContext(Dispatchers.IO) { Account.likeInfo(song.id) }
+                if (request != epoch || song.id in pendingLikes) return@launch
+                for ((id, on) in info.status) if (id == song.id || id in info.related) {
+                    if (id !in overrides) remoteLikes[id] = on
+                }
+                info.related.firstOrNull { likedDirectly(it) }?.let { counterparts[song.id] = it }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                checkedLikes.remove(song.id)
+            }
+        }
+    }
+
     fun like(song: Item) {
         if (song.id in pendingLikes) return
         val add = song.id !in likedIds
+        // Unliking a track that's liked through its counterpart removes the version that's actually saved.
+        val target = if (add || likedDirectly(song.id)) song.id else counterparts[song.id] ?: song.id
         val request = epoch
         val auth = signedIn
         pendingLikes.add(song.id)
         viewModelScope.launch {
             try {
-                if (auth) withContext(Dispatchers.IO) { Account.rate(song.id, add) }
+                if (auth) withContext(Dispatchers.IO) { Account.rate(target, add) }
                 if (request != epoch) return@launch
-                overrides[song.id] = song to add
-                likes = (if (add) listOf(song) else emptyList()) + likes.filterNot { it.id == song.id }
+                overrides[target] = song to add
+                if (auth) {
+                    remoteLikes[target] = add
+                    if (!add) { remoteLikes[song.id] = false; counterparts.remove(song.id) }
+                }
+                likes = (if (add) listOf(song) else emptyList()) + likes.filterNot { it.id == song.id || it.id == target }
                 if (!auth) prefs.edit().putString("local", Catalog.encode(likes)).apply()
                 notify(when {
                     !add -> "Removed from liked songs"

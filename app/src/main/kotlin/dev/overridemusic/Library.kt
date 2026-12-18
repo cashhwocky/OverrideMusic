@@ -1,6 +1,7 @@
 package dev.overridemusic
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
@@ -13,6 +14,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.painterResource
 
@@ -85,13 +88,38 @@ fun DetailScreen(page: Detail) {
         filter.isBlank() || song.title.contains(filter,true) || song.subtitle.contains(filter,true)
     } }
     val busy = page.loading || m.editing
+    // Drag-to-reorder for playlists you own. Each drop sends one move to YouTube Music.
+    var reordering by rememberSaveable(item.id) { mutableStateOf(false) }
+    val canReorder = owned && page.tracks.count { it.entry != null } > 1
+    val order = remember(page.tracks) { page.tracks.toMutableStateList() }
+    var dragged by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    var rowHeight by remember { mutableIntStateOf(1) }
+    fun drop() {
+        val entry = dragged ?: return
+        dragged = null
+        dragOffset = 0f
+        val now = order.indexOfFirst { it.entry == entry }
+        if (now < 0 || now == page.tracks.indexOfFirst { it.entry == entry }) return
+        val after = order.getOrNull(now + 1)
+        if (after != null && after.entry == null) {
+            order.clear(); order.addAll(page.tracks)
+            m.notify("Can’t move a song to that spot")
+            return
+        }
+        m.edit(item.id, PlaylistEdit.Move(entry, after?.entry))
+    }
     key(item.id) {
         LazyColumn(Modifier.fillMaxSize(),state=restoredList("page-"+item.id),contentPadding=PaddingValues(bottom=24.dp)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically) {
                     Glyph(Icons.AutoMirrored.Rounded.ArrowBack,"Back") { m.back() }
                     Spacer(Modifier.weight(1f))
-                    if (owned && !busy) Glyph(Icons.Rounded.Edit,"Rename playlist") { m.panel=Overlay(Panel.Rename) }
+                    if (reordering || canReorder && !busy) Glyph(if (reordering) Icons.Rounded.Check else Icons.Rounded.SwapVert,
+                        if (reordering) "Done reordering" else "Reorder songs", tint=if (reordering) Accent else White) {
+                        reordering = !reordering; filter = ""
+                    }
+                    if (owned && !busy && !reordering) Glyph(Icons.Rounded.Edit,"Rename playlist") { m.panel=Overlay(Panel.Rename) }
                     if (!local || liked && m.signedIn) Glyph(Icons.Rounded.Refresh,"Refresh") {
                         if (liked) m.sync() else if(!busy) m.reload()
                     }
@@ -129,7 +157,7 @@ fun DetailScreen(page: Detail) {
                     }
                 }
             }
-            if (tracks.size>7 || filter.isNotBlank()) item {
+            if (!reordering && (tracks.size>7 || filter.isNotBlank())) item {
                 SearchBox(filter, "Find a song", { filter=it })
             }
             if (busy || liked && m.likesLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp)) }
@@ -139,7 +167,32 @@ fun DetailScreen(page: Detail) {
                 Notice(if (filter.isBlank()) "No songs here yet" else "No matching songs",
                     if (liked && filter.isBlank()) "Tap the plus beside a song in the player to like it." else "")
             }
-            items(visible) { (i,t) ->
+            if (reordering) items(order, key = { it.entry ?: "id:${it.id}" }) { t ->
+                val entry = t.entry
+                val moving = entry != null && entry == dragged
+                MusicRow(t, {}, Modifier.onSizeChanged { rowHeight = it.height.coerceAtLeast(1) }
+                    .then(if (moving) Modifier.zIndex(1f).graphicsLayer { translationY = dragOffset }.background(Surface2)
+                        else Modifier.animateItem())) {
+                    if (entry != null && !busy) Box(Modifier.size(48.dp).pointerInput(entry, page.tracks) {
+                        detectDragGestures(
+                            onDragStart = { dragged = entry; dragOffset = 0f },
+                            onDragEnd = { drop() },
+                            onDragCancel = { drop() },
+                        ) { change, amount ->
+                            change.consume()
+                            dragOffset += amount.y
+                            val at = order.indexOfFirst { it.entry == entry }
+                            if (dragOffset > rowHeight / 2f && at in 0 until order.lastIndex) {
+                                order.add(at + 1, order.removeAt(at)); dragOffset -= rowHeight
+                            } else if (dragOffset < -rowHeight / 2f && at > 0) {
+                                order.add(at - 1, order.removeAt(at)); dragOffset += rowHeight
+                            }
+                        }
+                    }, Alignment.Center) {
+                        Icon(Icons.Rounded.DragHandle, "Drag ${t.title}", Modifier.size(26.dp), Soft)
+                    }
+                }
+            } else items(visible) { (i,t) ->
                 MusicRow(t,{ m.open(t,tracks,i) }) {
                     if (owned && t.entry!=null && !busy) {
                         Glyph(Icons.Rounded.MoreHoriz,"Edit ${t.title}") { m.panel=Overlay(Panel.Options,t,i) }

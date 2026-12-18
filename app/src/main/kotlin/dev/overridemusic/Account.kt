@@ -794,6 +794,34 @@ object Account {
         )
     }
 
+    /**
+     * The account's real like state for a track, read from the same `next` response the
+     * web player uses. [related] holds the song/video counterparts YouTube links to it
+     * (the audio track and its music video are different videoIds).
+     */
+    data class LikeInfo(val status: Map<String, Boolean>, val related: Set<String>)
+
+    fun likeInfo(videoId: String): LikeInfo {
+        val r = call("next", JSONObject().put("videoId", videoId).put("isAudioOnly", true), auth = true)
+        val status = mutableMapOf<String, Boolean>()
+        for (b in all(r, "likeButtonRenderer")) {
+            val id = b.optJSONObject("target")?.optString("videoId")?.takeIf { it.isNotEmpty() } ?: continue
+            when (b.optString("likeStatus").ifEmpty { b.optString("status") }) {
+                "LIKE" -> status[id] = true
+                "INDIFFERENT", "DISLIKE" -> status.putIfAbsent(id, false)
+            }
+        }
+        val related = mutableSetOf<String>()
+        for (w in all(r, "playlistPanelVideoWrapperRenderer")) {
+            val group = mutableSetOf<String>()
+            firstString(w.optJSONObject("primaryRenderer"), "videoId")?.let(group::add)
+            for (c in all(w, "counterpartRenderer")) firstString(c, "videoId")?.let(group::add)
+            if (videoId in group) related += group
+        }
+        related.remove(videoId)
+        return LikeInfo(status, related)
+    }
+
     /** YouTube Music's own lyrics for a song: plain text plus the source line. */
     fun lyrics(videoId: String): Map<String, Any?>? {
         val r = call(
