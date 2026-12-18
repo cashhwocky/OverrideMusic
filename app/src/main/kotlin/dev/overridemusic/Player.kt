@@ -32,6 +32,7 @@ fun PlayerScreen(track: Item) {
             if (image.isNotEmpty()) AsyncImage(image,null,
                 Modifier.fillMaxSize().alpha(.39f).blur(75.dp),contentScale=ContentScale.Crop)
         }
+        Ambient(Modifier.matchParentSize())
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(
             listOf(Ink.copy(.21f),Ink.copy(.48f),Ink))))
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),contentAlignment=Alignment.Center) {
@@ -45,22 +46,15 @@ fun PlayerScreen(track: Item) {
                 Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.SpaceBetween) {
                     Glyph(Icons.Rounded.KeyboardArrowDown,"Minimize",32) { m.expanded=false }
-                    Label("Now playing",17,600)
-                    Glyph(Icons.Rounded.MoreHoriz,"Track options",28) { m.panel=Overlay(Panel.Options,track) }
+                    Label(if (m.displayVinyl) "On vinyl" else "Now playing",17,600)
+                    Row {
+                        Glyph(if (m.displayVinyl) Icons.Rounded.CropSquare else Icons.Rounded.Album,
+                            "Switch artwork view",24) { m.toggleArtwork() }
+                        Glyph(Icons.Rounded.MoreHoriz,"Track options",27) { m.panel=Overlay(Panel.Options,track) }
+                    }
                 }
                 val artSize = minOf(width-margin*2, (h*.46f).coerceAtLeast(225.dp),465.dp)
-                val scale by animateFloatAsState(if(deck.active) 1f else .94f, spring(stiffness=290f),label="Cover lift")
-                Box(Modifier.size(artSize).scale(scale).shadow(18.dp,RoundedCornerShape(28.dp))
-                    .pointerInput(track.id) {
-                        var distance = 0f
-                        detectHorizontalDragGestures(
-                            onDragStart = { distance = 0f },
-                            onHorizontalDrag = { change, dx -> change.consume(); distance += dx },
-                            onDragEnd = { if (kotlin.math.abs(distance) > size.width*.21f) deck.skip(distance < 0f) }
-                        )
-                    }) {
-                    Crossfade(track, label="Cover") { current -> Art(current,Modifier.fillMaxSize(),28) }
-                }
+                Turntable(track,Modifier.size(artSize))
                 Row(Modifier.fillMaxWidth().padding(top=12.dp),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end=10.dp)) {
                         Label(track.title,if(compact) 25 else 29,700,lines=2)
@@ -76,10 +70,10 @@ fun PlayerScreen(track: Item) {
                 Column {
                     var scrubbing by remember(track.id) { mutableStateOf<Float?>(null) }
                     val progress = scrubbing ?: (deck.position.toFloat()/deck.duration.coerceAtLeast(1)).coerceIn(0f,1f)
-                    Slider(progress,{ scrubbing=it },enabled=deck.duration>0,
-                        onValueChangeFinished={ scrubbing?.let { deck.seek((it*deck.duration).toLong()) }; scrubbing=null },
-                        colors=SliderDefaults.colors(thumbColor=White,activeTrackColor=White,
-                            inactiveTrackColor=White.copy(.23f)))
+                    GrooveSlider(track.id,progress,deck.duration>0,{scrubbing=it}) {
+                        scrubbing?.let { deck.seek((it*deck.duration).toLong()) }
+                        scrubbing=null
+                    }
                     Row(Modifier.fillMaxWidth(),Arrangement.SpaceBetween,Alignment.CenterVertically) {
                         Label(clock((progress*deck.duration).toLong()),13,400,Soft)
                         Label(when {
@@ -109,8 +103,10 @@ fun PlayerScreen(track: Item) {
                     Glyph(if(deck.repeat==Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                         "Repeat",25,if(deck.repeat!=Player.REPEAT_MODE_OFF) Accent else Soft) { deck.cycleRepeat() }
                 }
-                Row(Modifier.fillMaxWidth().padding(bottom=12.dp),Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth().padding(bottom=12.dp),Arrangement.spacedBy(8.dp)) {
                     Action("Lyrics",Icons.Rounded.FormatQuote,Modifier.weight(1f),false) { m.panel=Overlay(Panel.Lyrics,track) }
+                    Glyph(Icons.Rounded.Bedtime,"Sleep timer",23,if (Sleep.enabled) Ink else White,
+                        if (Sleep.enabled) Accent else Surface2,54) { m.panel=Overlay(Panel.Timer) }
                     Action("Queue",Icons.AutoMirrored.Rounded.QueueMusic,Modifier.weight(1f),false) { m.panel=Overlay(Panel.Queue) }
                 }
             }

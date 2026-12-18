@@ -87,6 +87,7 @@ private fun MainScreen() {
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(
         WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).imePadding()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
+            Ambient(Modifier.matchParentSize())
             when {
                 m.settings -> Settings()
                 m.detail != null -> DetailScreen(m.detail!!)
@@ -113,7 +114,9 @@ private fun BottomBar() {
     Column(Modifier.fillMaxWidth().background(Ink).navigationBarsPadding()) {
         if (track != null) {
             Column(Modifier.padding(horizontal=12.dp,vertical=4.dp).fillMaxWidth()
-                .clip(RoundedCornerShape(21.dp)).background(androidx.compose.ui.graphics.lerp(Surface1,tone,.15f))
+                .clip(RoundedCornerShape(21.dp)).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(
+                    androidx.compose.ui.graphics.lerp(Surface1,tone,.25f), Surface1)))
+                .border(1.dp,tone.copy(.21f),RoundedCornerShape(21.dp))
                 .clickable { m.expanded = true }) {
                 Row(Modifier.fillMaxWidth().padding(9.dp,8.dp),verticalAlignment=Alignment.CenterVertically) {
                     Art(track, Modifier.size(46.dp), 14)

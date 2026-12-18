@@ -26,6 +26,7 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+        Sleep.attach(player)
         if (BuildConfig.DEBUG) player.addListener(object : androidx.media3.common.Player.Listener {
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 val reason = generateSequence<Throwable>(error) { it.cause }.take(6)
@@ -43,6 +44,7 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
 
     override fun onDestroy() {
+        Sleep.detach()
         session?.let {
             it.player.release()
             it.release()

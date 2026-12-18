@@ -53,6 +53,8 @@ fun Panels(p: Overlay) {
         containerColor=Surface1) {
         Column(Modifier.fillMaxWidth().padding(bottom=16.dp).imePadding()) {
             when(p.type) {
+                Panel.Timer -> TimerPanel()
+                Panel.Mixes -> MixPanel()
                 Panel.Queue -> QueuePanel()
                 Panel.Lyrics -> Lyrics(song!!)
                 Panel.Playlists -> {

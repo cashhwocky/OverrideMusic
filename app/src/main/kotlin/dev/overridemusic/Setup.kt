@@ -25,11 +25,11 @@ private val Rose = Color(0xFFFA4386)
 private val Violet = Color(0xFF8462FF)
 
 @Composable
-private fun phase(): State<Float> = rememberInfiniteTransition(label = "Turntable").animateFloat(
+internal fun phase(): State<Float> = rememberInfiniteTransition(label = "Turntable").animateFloat(
     0f, 360f, infiniteRepeatable(tween(22000, easing = LinearEasing)), label = "Spin"
 )
 
-private fun DrawScope.star(p: Offset, r: Float) {
+internal fun DrawScope.star(p: Offset, r: Float) {
     translate(p.x, p.y) {
         drawPath(Path().apply {
             moveTo(0f, -r)
@@ -42,7 +42,7 @@ private fun DrawScope.star(p: Offset, r: Float) {
 }
 
 /** The grooves are static reflections. Only the label and the vinyl's highlights turn. */
-private fun DrawScope.vinyl(c: Offset, r: Float, turn: Float, tone: Color) {
+internal fun DrawScope.vinyl(c: Offset, r: Float, turn: Float, tone: Color) {
     val dark = Color(0xFF0B0912)
     drawCircle(Brush.linearGradient(listOf(Peach, tone, Rose, Violet), c - Offset(r,r), c + Offset(r,r)), r, c)
     drawCircle(dark, r*.987f, c)

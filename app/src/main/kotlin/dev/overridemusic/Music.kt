@@ -12,7 +12,7 @@ import java.net.UnknownHostException
 import java.net.SocketTimeoutException
 
 enum class Tab(val label: String) { Home("Home"), Search("Search"), Library("Library") }
-enum class Panel { Options, Playlists, Queue, Lyrics, AddSong, NewList, Rename, Remove, SignOut }
+enum class Panel { Mixes, Timer, Options, Playlists, Queue, Lyrics, AddSong, NewList, Rename, Remove, SignOut }
 data class Overlay(val type: Panel, val song: Item? = null, val row: Int = -1)
 
 class Music(app: Application) : AndroidViewModel(app) {
@@ -36,6 +36,38 @@ class Music(app: Application) : AndroidViewModel(app) {
     val deck = Deck(app, ::notify) { song ->
         recent = (listOf(song) + recent.filterNot { it.id == song.id }).take(40)
         prefs.edit().putString("recent", Catalog.encode(recent)).apply()
+    }
+    var displayVinyl by mutableStateOf(prefs.getBoolean("vinyl",true))
+        private set
+    fun toggleArtwork() {
+        displayVinyl = !displayVinyl
+        prefs.edit().putBoolean("vinyl",displayVinyl).apply()
+    }
+    var discovery by mutableStateOf<List<Item>>(emptyList())
+    var loadingPicks by mutableStateOf(false)
+    var mixMinutes by mutableIntStateOf(prefs.getInt("minutes",30))
+    var pool by mutableStateOf(Pool.Blend)
+    var remix by mutableIntStateOf(0)
+    private val day = java.time.LocalDate.now().toEpochDay().toInt()
+    val mix by derivedStateOf {
+        val choices = when(pool) {
+            Pool.Likes -> listOf(likes)
+            Pool.Recent -> listOf(recent)
+            Pool.Explore -> listOf(discovery)
+            Pool.Blend -> listOf(likes,discovery,recent)
+        }
+        Mix.build(choices,mixMinutes,day+remix)
+    }
+    fun playMix() {
+        val selected = mix
+        if (selected.isEmpty()) {
+            panel = Overlay(Panel.Mixes)
+            return
+        }
+        prefs.edit().putInt("minutes",mixMinutes).apply()
+        deck.start(selected)
+        panel = null
+        expanded = true
     }
     var home by mutableStateOf<List<Shelf>>(emptyList())
     var homeLoading by mutableStateOf(false)
@@ -118,6 +150,8 @@ class Music(app: Application) : AndroidViewModel(app) {
         deck.clear()
         expanded = false
         clearRecent()
+        discovery = emptyList()
+        pool = Pool.Blend
         playlists = emptyList()
         albums = emptyList()
         artists = emptyList()
@@ -147,6 +181,7 @@ class Music(app: Application) : AndroidViewModel(app) {
         homeJob?.cancel()
         homeJob = viewModelScope.launch {
             homeLoading = true
+            loadingPicks = true
             homeError = null
             val auth = signedIn
             try {
@@ -154,6 +189,17 @@ class Music(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 homeError = failure(e, "Couldn’t load your feed.")
             } finally { if (isActive) homeLoading = false }
+            val feed = home.flatMap { it.items }.filter { it.kind==Kind.Song && it.seconds <= 720 }
+            try {
+                val primary = recent.firstOrNull()?.subtitle?.substringBefore(',')?.takeIf { it.isNotBlank() }
+                val more = if (feed.size<12) withContext(Dispatchers.IO) {
+                    Catalog.search(primary ?: "top hits this week",Kind.Song)
+                } else emptyList()
+                discovery = (feed + more).distinctBy { it.id }
+            } catch(e: Exception) {
+                if (e is CancellationException) throw e
+                discovery = feed
+            } finally { if (isActive) loadingPicks=false }
         }
     }
 

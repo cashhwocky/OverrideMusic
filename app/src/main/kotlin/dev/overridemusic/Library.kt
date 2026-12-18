@@ -26,23 +26,30 @@ fun Library() {
         item { Header("Library",refresh=if (m.signedIn) ({ m.sync() }) else null) }
         item {
             Row(Modifier.padding(horizontal=18.dp,vertical=6.dp).fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Accent,lerp(Accent,Color.Magenta,.3f))))
-                .clickable { m.collection("liked","Liked songs") }.padding(19.dp,23.dp),
+                .clip(RoundedCornerShape(28.dp))
+                .background(Brush.linearGradient(listOf(lerp(Ink,Accent,.32f),Surface1)))
+                .border(1.dp,White.copy(.12f),RoundedCornerShape(28.dp))
+                .clickable { m.collection("liked","Liked songs") }.padding(17.dp,23.dp),
                 verticalAlignment=Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Favorite,null,Modifier.size(39.dp),Ink)
-                Column(Modifier.weight(1f).padding(horizontal=16.dp)) {
-                    Label("Liked songs",23,700,Ink)
+                LikedSleeve(Modifier.size(103.dp,83.dp))
+                Column(Modifier.weight(1f).padding(start=15.dp)) {
+                    Label("Liked songs",24,700,lines=2)
                     val source = when {
                         m.likesLoading -> "Syncing…"
                         m.likesError != null -> "Sync incomplete"
                         m.signedIn -> "YouTube Music"
                         else -> "On this device"
                     }
-                    Label("${m.likes.size}  ·  $source",15,500,Ink.copy(.8f))
+                    Label("${m.likes.size}  ·  $source",14,400,White.copy(.76f),lines=2)
                 }
-                Icon(Icons.Rounded.ChevronRight,"Open liked songs",Modifier.size(27.dp),Ink)
+                if(m.likes.isNotEmpty()) Glyph(Icons.Rounded.PlayArrow,"Play liked songs",29,Ink,Accent,45) {
+                    m.deck.start(m.likes); m.expanded=true
+                } else Icon(Icons.Rounded.ChevronRight,"Open liked songs",Modifier.size(25.dp),White)
             }
         }
+        item { MenuLine(Icons.Rounded.GraphicEq,"Daily spin","Mix your library and discoveries",Accent) {
+            m.panel=Overlay(Panel.Mixes)
+        } }
         if (m.likesError != null) item { Notice(m.likesError!!) { m.sync() } }
         if (m.recent.isNotEmpty()) item {
             MenuLine(Icons.Rounded.History,"Recently played") { m.collection("history","Recently played",m.recent) }
@@ -87,6 +94,9 @@ fun DetailScreen(page: Detail) {
                     if (!local || liked && m.signedIn) Glyph(Icons.Rounded.Refresh,"Refresh") {
                         if (liked) m.sync() else if(!busy) m.reload()
                     }
+                }
+                if (liked) Box(Modifier.fillMaxWidth().padding(bottom=22.dp), Alignment.Center) {
+                    LikedSleeve(Modifier.size(218.dp,172.dp))
                 }
                 if (!local) Box(Modifier.fillMaxWidth().padding(bottom=17.dp), Alignment.Center) {
                     Art(item,Modifier.size(207.dp),25)
@@ -166,6 +176,8 @@ fun Settings() {
             Section("Accent color")
             Box(Modifier.padding(horizontal=20.dp)) { Swatches() }
             Section("Playback")
+            MenuLine(Icons.Rounded.Album,"Player artwork",
+                if(m.displayVinyl) "Vinyl and sleeve" else "Full cover") { m.toggleArtwork() }
             Row(Modifier.fillMaxWidth().clickable { m.setDataSaver(!m.saver) }.padding(21.dp,12.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end=14.dp)) {
@@ -179,7 +191,7 @@ fun Settings() {
             MenuLine(Icons.Rounded.History,"Clear recent activity","Searches and play history on this device") {
                 m.clearRecent(); m.notify("History cleared")
             }
-            Label("OverrideMusic 1.0.0  ·  Independent client",14,400,Soft,Modifier.padding(21.dp,24.dp),2)
+            Label("OverrideMusic ${BuildConfig.VERSION_NAME}  ·  Independent client",14,400,Soft,Modifier.padding(21.dp,24.dp),2)
         }
     }
 }

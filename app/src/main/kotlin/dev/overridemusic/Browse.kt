@@ -18,6 +18,9 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.*
@@ -40,7 +43,12 @@ fun Header(title: String, back: Boolean = false, refresh: (() -> Unit)? = null) 
     Row(Modifier.fillMaxWidth().padding(start=if(back) 4.dp else 20.dp,end=10.dp,top=8.dp,bottom=14.dp),
         verticalAlignment=Alignment.CenterVertically) {
         if (back) Glyph(Icons.AutoMirrored.Rounded.ArrowBack,"Back") { m.back() }
-        Label(title, if(back) 24 else 38,700,modifier=Modifier.weight(1f))
+        if (back) Label(title,24,700,modifier=Modifier.weight(1f))
+        else Text(buildAnnotatedString {
+            append(title)
+            withStyle(SpanStyle(color=Accent)) { append(".") }
+        },Modifier.weight(1f), fontFamily=Outfit,fontSize=43.sp,letterSpacing=(-1.4).sp,
+            fontWeight=FontWeight.Bold,color=White,maxLines=1)
         if (refresh != null) Glyph(Icons.Rounded.Refresh,"Refresh",tint=Soft,click=refresh)
         if (!m.settings) Glyph(Icons.Rounded.Tune,"Settings",23,bg=Surface1) { m.settings=true }
     }
@@ -132,48 +140,9 @@ fun Rail(shelf: Shelf) {
 }
 
 @Composable
-private fun Feature(tracks: List<Item>) {
-    val m = music
-    val count = minOf(6,tracks.size)
-    val state = rememberPagerState { count }
-    HorizontalPager(state, contentPadding=PaddingValues(horizontal=18.dp), pageSpacing=10.dp) { page ->
-        val item = tracks[page]
-        Box(Modifier.fillMaxWidth().heightIn(max=380.dp).aspectRatio(1.23f)
-            .clip(RoundedCornerShape(30.dp)).clickable { m.open(item,tracks,page) }) {
-            Art(item,Modifier.matchParentSize(),0)
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
-                Ink.copy(.04f), Ink.copy(.11f), Ink.copy(.9f)))))
-            Row(Modifier.padding(17.dp).background(Ink.copy(.67f),CircleShape).padding(12.dp,7.dp),
-                verticalAlignment=Alignment.CenterVertically) {
-                Icon(Icons.Rounded.GraphicEq,null,Modifier.size(18.dp),Accent)
-                Label(if (item.playable) "  In rotation" else "  Featured",14,500)
-            }
-            Row(Modifier.align(Alignment.BottomStart).padding(20.dp),
-                verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(end=12.dp)) {
-                    Label(item.title,29,700,lines=2)
-                    Label(item.subtitle,16,400,White.copy(.85f))
-                }
-                Box(Modifier.background(Accent,CircleShape).size(55.dp),Alignment.Center) {
-                    Icon(if (item.playable) Icons.Rounded.PlayArrow else Icons.Rounded.ChevronRight,
-                        if (item.playable) "Play" else "Open",Modifier.size(33.dp),Ink)
-                }
-            }
-        }
-    }
-    Row(Modifier.fillMaxWidth().padding(top=12.dp),Arrangement.Center) {
-        repeat(count) {
-            val on = state.currentPage == it
-            Box(Modifier.padding(horizontal=3.dp).size(if(on) 19.dp else 6.dp,6.dp)
-                .background(if(on) Accent else Surface2,CircleShape))
-        }
-    }
-}
-
-@Composable
 fun Home() {
     val m = music
-    val songs = remember(m.home) { m.home.flatMap { it.items }.filter { it.playable }.distinctBy { it.id } }
+    val songs = m.discovery
     LazyColumn(Modifier.fillMaxSize(),state=restoredList("home"),contentPadding=PaddingValues(bottom=18.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(start=10.dp,end=14.dp,top=9.dp,bottom=14.dp),
@@ -186,12 +155,11 @@ fun Home() {
         }
         if (m.homeLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp)) }
         if (m.homeError!=null) item { Notice(m.homeError!!,"You can still search or open your library.") { m.loadHome() } }
-        if (songs.isNotEmpty()) item { Feature(songs) }
-        else if (m.home.isNotEmpty()) item { Feature(m.home.first().items) }
+        item { SpinCard({ m.playMix() }) }
         if (m.recent.isNotEmpty()) item { Rail(Shelf("Play it again",m.recent.take(12))) }
         if (songs.size > 1) {
             item { Section("Quick picks") { m.collection("quick","Quick picks",songs) } }
-            val first = songs.drop(if(songs.size>9) 6 else 1).take(5)
+            val first = songs.take(4)
             items(first) { song -> MusicRow(song, { m.open(song,songs) }) }
         }
         items(m.home.filterNot { shelf -> songs.size > 1 && shelf.items.all { it.playable } &&
@@ -238,20 +206,19 @@ fun Search() {
                         }
                     }
                     item { Section("Explore sounds") }
-                    items(listOf("Hip-hop" to "R&B","Pop" to "Alternative","Dance" to "Rock",
-                        "Indie" to "Electronic","Latin" to "Jazz")) { pair ->
+                    itemsIndexed(listOf("Hip-hop" to "R&B","Pop" to "Alternative","Dance" to "Rock",
+                        "Indie" to "Electronic","Latin" to "Jazz","Country" to "Soul")) { row,pair ->
                         Row(Modifier.padding(horizontal=17.dp,vertical=5.dp),Arrangement.spacedBy(10.dp)) {
-                            listOf(pair.first,pair.second).forEach { name ->
-                                val c = Shades[Math.floorMod(name.hashCode(),Shades.size)].second
-                                Box(Modifier.weight(1f).height(87.dp).clip(RoundedCornerShape(21.dp))
-                                    .background(Brush.linearGradient(listOf(lerp(Ink,c,.65f),lerp(Ink,c,.18f))))
+                            listOf(pair.first,pair.second).forEachIndexed { col,name ->
+                                val idx = row*2+col
+                                val c = Shades[listOf(0,4,2,3,5,1,4,0,3,5,1,2)[idx]].second
+                                Box(Modifier.weight(1f).height(106.dp).clip(RoundedCornerShape(21.dp))
+                                    .background(Brush.linearGradient(listOf(lerp(Ink,c,.45f),lerp(Ink,c,.13f))))
                                     .clickable { m.search(name,Kind.Playlist,true) }) {
-                                    Canvas(Modifier.matchParentSize()) {
-                                        repeat(9) { drawCircle(c.copy(.4f), size.height*(.25f+it*.087f),
-                                            androidx.compose.ui.geometry.Offset(size.width, size.height*.94f),
-                                            style=androidx.compose.ui.graphics.drawscope.Stroke(1.4.dp.toPx())) }
-                                    }
-                                    Label(name,19,600,modifier=Modifier.padding(15.dp))
+                                    GenrePrint(idx,c,Modifier.matchParentSize())
+                                    Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                                        listOf(Ink.copy(.26f),Color.Transparent))))
+                                    Label(name,20,700,modifier=Modifier.padding(14.dp))
                                 }
                             }
                         }

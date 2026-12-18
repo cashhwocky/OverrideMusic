@@ -43,6 +43,10 @@ class FirstRunTest {
         ui.waitUntil(80000) { !model.homeLoading }
         Thread.sleep(1200)
         shot("home")
+        ui.onNodeWithContentDescription("Tune mix").performClick()
+        ui.onNodeWithText("15 min").performClick()
+        ui.runOnIdle { assertEquals(15, model.mixMinutes); model.panel=null }
+        ui.waitForIdle()
         tap("Library")
         ui.onNodeWithText("Liked songs").assertIsDisplayed()
         val track = Item("abcdefghijk","First song","Test artist",seconds=174)
@@ -54,10 +58,10 @@ class FirstRunTest {
         ui.waitUntil(5000) { track.id !in model.likedIds }
         TestAudio().use { fixture ->
             val deck = model.deck
-            ui.runOnIdle { deck.start(fixture.songs) }
+            ui.runOnIdle { model.open(fixture.songs.first(),fixture.songs) }
             ui.waitUntil(20000) { deck.failed || deck.position > 750 }
             assertFalse(deck.failed)
-            ui.runOnIdle { deck.seek(21500) }
+            ui.runOnIdle { Sleep.arm(15); assertTrue(Sleep.enabled); Sleep.cancel(); deck.seek(21500) }
             ui.waitUntil(10000) { deck.position > 22000 }
             assertTrue(fixture.offsets.any { it > 0 })
             ui.runOnIdle { deck.toggle() }
@@ -69,7 +73,10 @@ class FirstRunTest {
             ui.runOnIdle { deck.clear(); model.clearRecent() }
             ui.waitUntil(5000) { deck.track == null }
         }
+        ui.runOnIdle { model.expanded=false }
+        ui.waitForIdle()
         tap("Search")
+        shot("explore")
         ui.onNode(hasSetTextAction()).performTextInput("Beethoven Moonlight Sonata")
         ui.onNode(hasSetTextAction()).performImeAction()
         ui.waitUntil(90000) { !model.searching }

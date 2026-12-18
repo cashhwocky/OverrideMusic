@@ -23,6 +23,22 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - name: Test and build
         run: ./gradlew :app:testReleaseUnitTest :app:assembleRelease --console plain
+      - name: Prepare offline signing inputs
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Candidate v')
+        run: |
+          mkdir -p package
+          cp app/build/outputs/apk/release/app-release-unsigned.apk package/unsigned.apk
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          cp "$tools/lib/apksigner.jar" package
+          cd package
+          sha256sum unsigned.apk apksigner.jar
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Candidate v')
+        with:
+          name: offline-signing
+          path: package
+          retention-days: 1
+          if-no-files-found: error
       - name: Stage unsigned release
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release v')
         uses: actions/upload-artifact@v4
