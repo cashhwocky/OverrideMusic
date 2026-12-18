@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 
 @Composable
 fun PlayerScreen(track: Item) {
@@ -40,7 +41,8 @@ fun PlayerScreen(track: Item) {
             val compact = h<680.dp
             val margin = if (compact) 20.dp else 26.dp
             val scroll = rememberScrollState()
-            Column(Modifier.widthIn(max=525.dp).fillMaxWidth().verticalScroll(scroll).playerGestures(scroll)
+            val seek = remember { SeekArea() }
+            Column(Modifier.widthIn(max=525.dp).fillMaxWidth().verticalScroll(scroll).playerGestures(scroll,seek)
                 .heightIn(min=h).padding(horizontal=margin),horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement=Arrangement.SpaceEvenly) {
                 Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically,
@@ -70,9 +72,11 @@ fun PlayerScreen(track: Item) {
                 Column {
                     var scrubbing by remember(track.id) { mutableStateOf<Float?>(null) }
                     val progress = scrubbing ?: (deck.position.toFloat()/deck.duration.coerceAtLeast(1)).coerceIn(0f,1f)
-                    GrooveSlider(track.id,progress,deck.duration>0,{scrubbing=it}) {
-                        scrubbing?.let { deck.seek((it*deck.duration).toLong()) }
-                        scrubbing=null
+                    Box(Modifier.fillMaxWidth().onGloballyPositioned { seek.slider = it }) {
+                        GrooveSlider(track.id,progress,deck.duration>0,{scrubbing=it}) {
+                            scrubbing?.let { deck.seek((it*deck.duration).toLong()) }
+                            scrubbing=null
+                        }
                     }
                     Row(Modifier.fillMaxWidth(),Arrangement.SpaceBetween,Alignment.CenterVertically) {
                         Label(clock((progress*deck.duration).toLong()),13,400,Soft)

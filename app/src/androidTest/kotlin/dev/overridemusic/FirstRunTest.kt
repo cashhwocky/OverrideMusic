@@ -18,8 +18,12 @@ class FirstRunTest {
     private fun shot(name: String, label: String? = null) {
         ui.waitForIdle()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val root = if (label == null) ui.onRoot() else ui.onNode(isRoot() and hasAnyDescendant(hasText(label)))
-        val bitmap = root.captureToImage().asAndroidBitmap()
+        val bitmap = if (label == null) ui.onRoot().captureToImage().asAndroidBitmap() else {
+            // Bottom sheets have their own window. Capture the composed display as the user sees it.
+            ui.onNodeWithText(label).assertIsDisplayed()
+            Thread.sleep(350)
+            requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        }
         File(context.getExternalFilesDir(null), "$name.png").outputStream().use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
@@ -98,6 +102,7 @@ class FirstRunTest {
             ui.onNodeWithTag("seek").performTouchInput { swipeLeft() }
             ui.waitUntil(5000) { deck.position < 12000 }
             ui.runOnIdle { assertEquals(0,deck.index) }
+            Log.i("OverrideProbe", "Waveform drag stayed on the song at ${deck.position} ms")
             ui.onNodeWithTag("fullPlayer").performTouchInput { swipeLeft() }
             ui.waitUntil(12000) { deck.index == 1 && !deck.waiting }
             ui.runOnIdle { deck.seek(8500) }
@@ -106,6 +111,7 @@ class FirstRunTest {
             ui.runOnIdle { assertFalse(model.displayVinyl) }
             art.performTouchInput { swipeDown() }
             ui.runOnIdle { assertFalse(model.expanded) }
+            shot("mini")
             val mini = ui.onNodeWithTag("miniPlayer")
             mini.performTouchInput { swipeLeft() }
             ui.waitUntil(10000) { deck.index == 1 }
@@ -123,6 +129,7 @@ class FirstRunTest {
             ui.onNodeWithText("Normalize volume").performScrollTo().performClick()
             ui.runOnIdle { assertFalse(model.normalize); assertEquals(StreamQuality.Saver,model.quality) }
             ui.onNodeWithText("Playback speed").performScrollTo().performClick()
+            shot("speed","Done")
             tap("1.25×")
             tap("Done")
             ui.runOnIdle { assertEquals(1.25f,model.speed,0f); deck.toggle() }
