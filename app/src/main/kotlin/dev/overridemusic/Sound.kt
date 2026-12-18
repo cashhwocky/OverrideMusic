@@ -52,6 +52,8 @@ internal class Leveler(sampleRate: Int, private val channels: Int) {
     private val reset = 1.0 / (sampleRate * .015)
 
     fun process(input: ByteBuffer, output: ByteBuffer, enabled: Boolean) {
+        // Media3 can pass its shared EMPTY_BUFFER as both input and output during a drain.
+        if (!input.hasRemaining()) return
         if (!enabled) {
             frames = 0
             energy = 0.0

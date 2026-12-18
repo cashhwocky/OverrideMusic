@@ -4,7 +4,27 @@ An independent Android player for YouTube Music. Built in Kotlin with Jetpack Co
 
 [Get the latest APK](https://github.com/cashhwocky/OverrideMusic/releases/latest)
 
-## New in 1.1
+## New in 1.2
+
+Swipe left for the next track or right for the previous one on either player. Swipe down to minimize and up on the mini player to reopen it. The cover starts full size. Tap the cover or the record button for vinyl mode.
+
+Tap the format under the waveform or open **Settings → Audio quality**. Changing quality reopens the active stream and keeps your place. The badge shows the format and bitrate of the opened stream when reported by the service.
+
+| Mode | Selection |
+| --- | --- |
+| Best available | Highest available bitrate |
+| Balanced | Closest to 128 kbps |
+| Light | Closest to 64 kbps |
+| Data saver | Lowest available bitrate |
+
+A song may have fewer formats than the number of settings. **Normalize volume** is optional. It measures the decoded PCM audio on your device, gently reduces loud passages, and leaves the system volume alone.
+
+- Choose playback speed from 0.5× to 2× in Settings, the audio sheet or the current track’s menu.
+- Share the song from a particular second using its menu.
+- Change lyric text size with the two type buttons. Lyrics stay awake and follow the current song.
+- Use the queue to jump back to the playing row or move a song in either direction.
+
+## Daily Spin
 
 Daily Spin blends discoveries, liked songs and recent plays. Tap the sliders beside Play mix to choose a source and target length. The queue uses whole tracks, so the time is approximate. The player now has a rotating record, a cover-only view, an interactive waveform and a sleep timer. Tap the sleeve to switch views.
 
@@ -16,11 +36,10 @@ Daily Spin blends discoveries, liked songs and recent plays. Tap the sliders bes
 
 ## Listening
 
-Choose one of six accents during setup. Start in guest mode or connect YouTube Music. Search across songs, artists, albums, playlists and videos. Video results play as audio. Swipe the player artwork to skip, use the queue to move or remove songs, or open lyrics when the music service provides them. Playback continues with the screen off.
+Choose one of six accents during setup. Start in guest mode or connect YouTube Music. Search across songs, artists, albums, playlists and videos. Video results play as audio. Use the queue to move or remove songs, or open lyrics when the music service provides them. Playback continues with the screen off.
 
-- Tap **+** to like a song. In guest mode, likes stay on the device. With an account connected, tap the checkmark to pick a YouTube Music playlist. Use the song menu to unlike.
+- Tap **+** to like a song. In guest mode, likes stay on the device. Tap the checkmark again to open the playlist menu. Choose **Unlike** to remove the song from Liked songs and close the menu. Connected accounts can also add it to a YouTube Music playlist.
 - In **Library**, open a playlist you own. Use the pencil to rename it and the plus to find a song. The song menu offers move and remove actions when YouTube supplies an editable entry ID. New playlists are private.
-- **Data saver** selects a lower bitrate for new streams. The player shows the format and reported bitrate when available.
 
 ## Accounts and privacy
 
@@ -41,6 +60,10 @@ The first-run test expects a clean emulator. It leaves account sign-in untouched
 
 ## Credits
 
+> Made entirely by ChatGPT 6.3 Astra Max
+>
+> Maintained by [@cashhwocky](https://github.com/cashhwocky)
+
 The YouTube Music search, stream resolution, request signing and response parsers are adapted from [AlexLMP Revived](https://github.com/cashhwocky/AlexLMPRevived/blob/f40827f34c84261d0bb5cce08093155039e034cd/custom/YtMusicBridge.kt) by cashhwocky, jpb896 and contributors. Changes include a native Media3 range data source, WebView-only session storage, playlist paging and editing by individual playlist entry.
 
 - [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) under the GPL
@@ -60,6 +83,6 @@ A release needs the **same** signing key and a higher Android `versionCode`. Kee
 
 Set `versionName` to the next three-number version and increase `versionCode` in `app/build.gradle.kts`. On main, a commit whose message starts with `Release v` runs the tests and build, signs the APK, verifies the signature and publishes the APK with its SHA-256 checksum. Other pushes never request signing credentials.
 
-Version 1.1.0 was signed offline. The signature patch in `.github/signatures` is a binary Git diff from the unsigned APK to the signed APK. The workflow checks the original build hash, applies this public signature, verifies the final hash and certificate, then tests the in-place update on Android before publishing. The private key stays outside the repository.
+Versions 1.1.0 and 1.2.0 use offline signing. The signature patch in `.github/signatures` is a binary Git diff from the unsigned APK to the signed APK. The workflow checks the original build hash, applies this public signature, verifies the final hash and certificate, then tests the in-place update on Android before publishing. The private key stays outside the repository.
 
 On main, include `[verify-apk]` in a commit message to install the latest public APK on an Android emulator and test the setup and library screens. The workflow also checks the original signing certificate fingerprint.

@@ -37,6 +37,13 @@ class SoundTest {
         return out
     }
 
+    @Test fun drainingAnEmptyDecoderBufferIsANoOp() {
+        val empty = ByteBuffer.allocateDirect(0)
+        leveler.process(empty, empty, false)
+        leveler.process(empty, empty, true)
+        assertFalse(empty.hasRemaining())
+    }
+
     @Test fun bypassIsExactAndQuietPassagesAreNeverBoosted() {
         assertEquals(31000,buffer(48000,31000,false).short.toInt())
         val out = buffer(48000,1200,true)
