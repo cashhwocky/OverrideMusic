@@ -113,7 +113,7 @@ private fun BottomBar() {
     val tone = Accent
     Column(Modifier.fillMaxWidth().background(Ink).navigationBarsPadding()) {
         if (track != null) {
-            Column(Modifier.padding(horizontal=12.dp,vertical=4.dp).fillMaxWidth()
+            Column(Modifier.padding(horizontal=12.dp,vertical=4.dp).fillMaxWidth().playerGestures()
                 .clip(RoundedCornerShape(21.dp)).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(
                     androidx.compose.ui.graphics.lerp(Surface1,tone,.25f), Surface1)))
                 .border(1.dp,tone.copy(.21f),RoundedCornerShape(21.dp))
@@ -124,8 +124,11 @@ private fun BottomBar() {
                         Label(track.title,16,600)
                         Label(if (deck.failed) "Unavailable · Tap to retry" else track.subtitle,13,400,White.copy(.75f))
                     }
-                    Glyph(if (track.id in m.likedIds) Icons.Rounded.CheckCircle else Icons.Rounded.AddCircleOutline,
-                        "Save",tint=if(track.id in m.likedIds) tone else White) { m.save(track) }
+                    if (track.id in m.pendingLikes) Box(Modifier.size(48.dp), Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(22.dp),strokeWidth=2.dp)
+                    } else Glyph(if (track.id in m.likedIds) Icons.Rounded.CheckCircle else Icons.Rounded.AddCircleOutline,
+                        if (track.id in m.likedIds) "Manage saved song" else "Save",
+                        tint=if(track.id in m.likedIds) tone else White) { m.save(track) }
                     Glyph(if(deck.failed) Icons.Rounded.Refresh else if (deck.active) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         "Play or pause",32) { deck.toggle() }
                     Glyph(Icons.Rounded.SkipNext, "Next",27) { deck.skip(true) }

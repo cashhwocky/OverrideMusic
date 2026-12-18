@@ -15,10 +15,11 @@ import java.io.File
 class FirstRunTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
-    private fun shot(name: String) {
+    private fun shot(name: String, label: String? = null) {
         ui.waitForIdle()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val bitmap = ui.onRoot().captureToImage().asAndroidBitmap()
+        val root = if (label == null) ui.onRoot() else ui.onNode(isRoot() and hasAnyDescendant(hasText(label)))
+        val bitmap = root.captureToImage().asAndroidBitmap()
         File(context.getExternalFilesDir(null), "$name.png").outputStream().use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
@@ -66,10 +67,75 @@ class FirstRunTest {
             assertTrue(fixture.offsets.any { it > 0 })
             ui.runOnIdle { deck.toggle() }
             ui.waitUntil(5000) { !deck.active }
-            ui.runOnIdle { deck.skip(true); deck.toggle() }
+            assertFalse(model.displayVinyl)
+            val art = ui.onNodeWithTag("artwork")
+            art.performTouchInput { click() }
+            ui.runOnIdle { assertTrue(model.displayVinyl) }
+            ui.onNodeWithContentDescription("Switch artwork view").performClick()
+            ui.runOnIdle { assertFalse(model.displayVinyl) }
+            ui.onNodeWithContentDescription("Save to liked songs").performClick()
+            ui.waitUntil(5000) { fixture.songs.first().id in model.likedIds }
+            ui.onNodeWithContentDescription("Playlists and unlike").performClick()
+            ui.onNodeWithText("Add to playlist").assertIsDisplayed()
+            shot("saved","Unlike")
+            tap("Unlike")
+            ui.runOnIdle { assertNull(model.panel); assertFalse(fixture.songs.first().id in model.likedIds) }
+            assertTrue(deck.quality.contains("705"))
+            ui.onNodeWithTag("audioQuality").performClick()
+            shot("quality","Audio quality")
+            tap("Normalize volume")
+            ui.runOnIdle { assertTrue(model.normalize && PlaybackOptions.normalize) }
+            tap("Balanced")
+            ui.waitUntil(12000) { !deck.waiting && deck.quality.contains("512") }
+            ui.runOnIdle {
+                assertTrue(fixture.requests.contains("/32000"))
+                assertFalse(deck.active)
+                assertEquals(0,deck.index)
+                assertEquals(2,deck.queue.size)
+                assertTrue(deck.position in 21000..29000)
+            }
+            Log.i("OverrideProbe", "Saved menu and paused stream change passed at ${deck.position} ms, ${deck.quality}")
+            ui.onNodeWithTag("seek").performTouchInput { swipeLeft() }
+            ui.waitUntil(5000) { deck.position < 12000 }
+            ui.runOnIdle { assertEquals(0,deck.index) }
+            ui.onNodeWithTag("fullPlayer").performTouchInput { swipeLeft() }
+            ui.waitUntil(12000) { deck.index == 1 && !deck.waiting }
+            ui.runOnIdle { deck.seek(8500) }
+            art.performTouchInput { swipeRight() }
+            ui.waitUntil(12000) { deck.index == 0 }
+            ui.runOnIdle { assertFalse(model.displayVinyl) }
+            art.performTouchInput { swipeDown() }
+            ui.runOnIdle { assertFalse(model.expanded) }
+            val mini = ui.onNodeWithTag("miniPlayer")
+            mini.performTouchInput { swipeLeft() }
+            ui.waitUntil(10000) { deck.index == 1 }
+            mini.performTouchInput { swipeRight() }
+            ui.waitUntil(10000) { deck.index == 0 }
+            mini.performTouchInput { swipeUp() }
+            ui.runOnIdle { assertTrue(model.expanded) }
+            Log.i("OverrideProbe", "Artwork, scrub, full/mini previous and next, collapse and expand passed")
+            ui.onNodeWithContentDescription("Minimize").performClick()
+            tap("Library")
+            ui.onNodeWithContentDescription("Settings").performClick()
+            ui.onNodeWithText("Audio quality").performScrollTo().performClick()
+            tap("Data saver")
+            ui.waitUntil(12000) { deck.quality.contains("256") && !deck.waiting }
+            ui.onNodeWithText("Normalize volume").performScrollTo().performClick()
+            ui.runOnIdle { assertFalse(model.normalize); assertEquals(StreamQuality.Saver,model.quality) }
+            ui.onNodeWithText("Playback speed").performScrollTo().performClick()
+            tap("1.25×")
+            tap("Done")
+            ui.runOnIdle { assertEquals(1.25f,model.speed,0f); deck.toggle() }
+            ui.waitUntil(5000) { deck.active }
+            ui.onNodeWithText("Audio quality").performScrollTo().performClick()
+            tap("Best available")
+            ui.waitUntil(15000) { deck.quality.contains("705") && !deck.waiting && deck.active }
+            ui.onNodeWithText("Maintained by @cashhwocky").performScrollTo().assertIsDisplayed()
+            shot("settings")
+            ui.runOnIdle { model.settings=false; model.chooseSpeed(1f); deck.skip(true) }
             ui.waitUntil(12000) { deck.index == 1 && deck.active && deck.position in 500..12000 }
             assertFalse(deck.failed)
-            Log.i("OverrideProbe", "Local playback, seek, pause and next passed. Range requests: ${fixture.offsets.size}")
+            Log.i("OverrideProbe", "Playback, settings, speed and live quality change passed. Requests: ${fixture.requests.distinct()}")
             ui.runOnIdle { deck.clear(); model.clearRecent() }
             ui.waitUntil(5000) { deck.track == null }
         }

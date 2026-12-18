@@ -176,22 +176,30 @@ fun Settings() {
             Section("Accent color")
             Box(Modifier.padding(horizontal=20.dp)) { Swatches() }
             Section("Playback")
+            MenuLine(Icons.Rounded.GraphicEq,"Audio quality",m.quality.title) { m.panel=Overlay(Panel.Quality) }
+            NormalizeSwitch()
+            MenuLine(Icons.Rounded.Speed,"Playback speed",speedLabel(m.speed)) { m.panel=Overlay(Panel.Speed) }
             MenuLine(Icons.Rounded.Album,"Player artwork",
                 if(m.displayVinyl) "Vinyl and sleeve" else "Full cover") { m.toggleArtwork() }
-            Row(Modifier.fillMaxWidth().clickable { m.setDataSaver(!m.saver) }.padding(21.dp,12.dp),
-                verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(end=14.dp)) {
-                    Label("Data saver",18,600)
-                    Label(if(m.saver) "Use a lower bitrate on the next stream." else "Use the best available audio stream.",
-                        15,400,Soft,lines=4)
-                }
-                Switch(m.saver,{ m.setDataSaver(it) })
-            }
             Section("On this device")
             MenuLine(Icons.Rounded.History,"Clear recent activity","Searches and play history on this device") {
                 m.clearRecent(); m.notify("History cleared")
             }
-            Label("OverrideMusic ${BuildConfig.VERSION_NAME}  ·  Independent client",14,400,Soft,Modifier.padding(21.dp,24.dp),2)
+            Column(Modifier.padding(18.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp))
+                .background(Brush.linearGradient(listOf(lerp(Ink,Accent,.23f),Surface1))).padding(21.dp)) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Album,null,Modifier.size(35.dp),Accent)
+                    Spacer(Modifier.width(10.dp))
+                    Label("OverrideMusic",22,700)
+                    Spacer(Modifier.weight(1f))
+                    Label(BuildConfig.VERSION_NAME,14,600,Accent)
+                }
+                Spacer(Modifier.height(18.dp))
+                Label("Made entirely by ChatGPT 6.3 Astra Max",17,600,lines=3)
+                Label("Maintained by @cashhwocky",16,500,Accent,Modifier.padding(top=5.dp),lines=2)
+                Label("Independent client with YouTube Music integration adapted from AlexLMP Revived.",
+                    14,400,Soft,Modifier.padding(top=12.dp),lines=5)
+            }
         }
     }
 }

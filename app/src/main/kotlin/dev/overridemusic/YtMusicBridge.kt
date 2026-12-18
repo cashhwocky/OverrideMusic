@@ -28,7 +28,6 @@ import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
-import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
@@ -39,7 +38,7 @@ internal object YtMusicBridge {
     private const val CHUNK_SIZE = 1024L * 1024
     private val downloader = HttpDownloader()
     @Volatile private var initialized = false
-    @Volatile var dataSaver = false
+    @Volatile var preference = StreamQuality.Best
     @Volatile private var signedIn = false
     private val verification = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
@@ -49,6 +48,7 @@ internal object YtMusicBridge {
         if (connected != signedIn) {
             signedIn = connected
             cache.clear()
+            openedFormats.clear()
             verification.clear()
         }
     }
@@ -68,22 +68,34 @@ internal object YtMusicBridge {
         val mimeType: String,
         val contentLength: Long,
         val expiresAtMs: Long,
-        val saver: Boolean,
+        val mode: StreamQuality,
         val bitrate: Int,
         val formatId: String?,
     )
 
+    private val openedFormats = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, String>(96, .75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 96
+        }
+    )
+
     @androidx.annotation.VisibleForTesting
-    internal fun localTestStream(id: String, url: String, size: Int) {
+    internal fun localTestStream(id: String, url: String, size: Int, mode: StreamQuality, kbps: Int) {
         check(BuildConfig.DEBUG && url.startsWith("http://127.0.0.1:") && id.startsWith("testAudio"))
-        cache["$id:false"] = Resolved(url, DEFAULT_UA, "audio/wav", size.toLong(), Long.MAX_VALUE,
-            false, 705, "pcm")
+        cache["$id:$mode"] = Resolved(url, DEFAULT_UA, "audio/wav", size.toLong(), Long.MAX_VALUE,
+            mode, kbps, "pcm")
     }
 
-    fun invalidate(id: String) { cache.remove("$id:true"); cache.remove("$id:false") }
+    fun invalidate(id: String) {
+        for (mode in StreamQuality.entries) {
+            cache.remove("$id:$mode")
+            openedFormats.remove("$id:$mode")
+        }
+    }
 
-    fun quality(id: String): String? {
-        val stream = synchronized(cache) { cache.entries.lastOrNull { it.key.startsWith("$id:") }?.value } ?: return null
+    fun quality(id: String) = openedFormats["$id:$preference"]
+
+    private fun describeStream(stream: Resolved): String {
         val codec = when (stream.mimeType) {
             "audio/webm" -> "WebM"
             "audio/mp4" -> "M4A"
@@ -300,13 +312,12 @@ internal object YtMusicBridge {
         )
     }
 
-    private fun resolveForAccount(videoId: String, saver: Boolean): Resolved {
+    private fun resolveForAccount(videoId: String, mode: StreamQuality): Resolved {
         val timestamp = runCatching { YoutubeJavaScriptPlayerManager.getSignatureTimestamp(videoId) }.getOrNull()
         val (formats, ua) = Account.player(videoId, timestamp)
         val audio = (0 until formats.length()).mapNotNull { formats.optJSONObject(it) }
             .filter { it.optString("mimeType").startsWith("audio/") && it.optInt("bitrate") > 0 }
-            .sortedBy { it.optInt("bitrate") }
-        for (f in if (saver) audio else audio.asReversed()) {
+        for (f in mode.rank(audio) { StreamQuality.kbps(it.optInt("bitrate")) }) {
             var address = f.optString("url")
             if (address.isBlank()) {
                 val query = Uri.parse("https://music.youtube.com/?" + f.optString("signatureCipher"))
@@ -322,15 +333,15 @@ internal object YtMusicBridge {
             val expiry = uri.getQueryParameter("expire")?.toLongOrNull()?.let { it*1000L-300_000L }
             return Resolved(address,ua,f.optString("mimeType").substringBefore(';'),
                 f.optString("contentLength").toLongOrNull() ?: -1L,
-                expiry ?: (System.currentTimeMillis()+3600_000L),saver,f.optInt("bitrate")/1000,
+                expiry ?: (System.currentTimeMillis()+3600_000L),mode,f.optInt("bitrate")/1000,
                 f.optString("itag"))
         }
         throw IOException("No audio stream available for this account")
     }
 
-    private fun resolve(videoId: String, force: Boolean, saver: Boolean): Resolved {
+    private fun resolve(videoId: String, force: Boolean, mode: StreamQuality): Resolved {
         require(VIDEO_ID.matches(videoId))
-        val key = "$videoId:$saver"
+        val key = "$videoId:$mode"
         if (!force) cache[key]?.let { if (System.currentTimeMillis() < it.expiresAtMs) return it }
         val lock = resolveLocks[key.hashCode() and 15]
         synchronized(lock) {
@@ -355,7 +366,7 @@ internal object YtMusicBridge {
                     verification.add(videoId)
                     throw failure
                 }
-                val accountStream = resolveForAccount(videoId, saver)
+                val accountStream = resolveForAccount(videoId, mode)
                 if (!signedIn) throw IOException("Signed out")
                 cache[key] = accountStream
                 return accountStream
@@ -365,14 +376,9 @@ internal object YtMusicBridge {
 
             val playable = info.audioStreams
                 .filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.isUrl && it.content.isNotBlank() }
-            val best = (if (saver) {
-                playable.sortedBy { maxOf(it.averageBitrate, it.bitrate).let { b -> if (b <= 0) Int.MAX_VALUE else b } }
-            } else {
-                playable.sortedWith(
-                    compareByDescending<AudioStream> { maxOf(it.averageBitrate, it.bitrate) }
-                        .thenByDescending { it.format == MediaFormat.M4A }
-                )
-            }).firstOrNull()
+            val best = mode.rank(playable.sortedByDescending { it.format == MediaFormat.M4A }) {
+                StreamQuality.kbps(it.bitrate, it.averageBitrate)
+            }.firstOrNull()
                 ?: throw IOException("No playable audio stream for $videoId")
 
             val url = best.content
@@ -394,8 +400,8 @@ internal object YtMusicBridge {
                 mimeType = mime,
                 contentLength = uri.getQueryParameter("clen")?.toLongOrNull() ?: -1L,
                 expiresAtMs = expiresAt,
-                saver = saver,
-                bitrate = if (best.bitrate > 1000) best.bitrate / 1000 else best.averageBitrate,
+                mode = mode,
+                bitrate = StreamQuality.kbps(best.bitrate, best.averageBitrate),
                 formatId = uri.getQueryParameter("itag"),
             )
             cache[key] = resolved
@@ -495,7 +501,7 @@ internal object YtMusicBridge {
         // Re-resolve without letting an extraction hiccup abort the retries.
         fun freshUrl() {
             try {
-                res = resolve(videoId, force = true, saver = initial.saver)
+                res = resolve(videoId, force = true, mode = initial.mode)
             } catch (e: Throwable) {
                 lastError = IOException("Re-resolve failed: ${e.message}", e)
             }
@@ -550,7 +556,7 @@ internal object YtMusicBridge {
 
     /** Each MediaSource pins the quality across seeks. No loopback server or cleartext traffic. */
     @UnstableApi
-    class Source(private val saver: Boolean) : BaseDataSource(true) {
+    class Source(private val mode: StreamQuality) : BaseDataSource(true) {
         private lateinit var stream: Resolved
         private lateinit var id: String
         private var address: Uri? = null
@@ -568,7 +574,7 @@ internal object YtMusicBridge {
             id = address?.lastPathSegment.orEmpty()
             offset = dataSpec.position
             try {
-                stream = resolve(id, false, saver)
+                stream = resolve(id, false, mode)
                 end = stream.contentLength.takeIf { it > 0 } ?: Long.MAX_VALUE
                 if (dataSpec.length >= 0) end = minOf(end, offset + dataSpec.length)
                 if (offset > end) throw IOException("Invalid playback position")
@@ -594,6 +600,7 @@ internal object YtMusicBridge {
             }
             if (part.total > 0) end = minOf(end, part.total)
             input = part.conn.inputStream
+            openedFormats["$id:$mode"] = describeStream(stream)
             if (part.status == 200) {
                 if (part.conn.contentLengthLong > 0) end = minOf(end, part.conn.contentLengthLong)
                 var skip = offset

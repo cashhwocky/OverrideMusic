@@ -151,9 +151,22 @@ class Deck(
         if (forward) {
             if (!p.hasNextMediaItem()) return message("End of queue")
             p.seekToNextMediaItem()
-        } else p.seekToPrevious()
+        } else if (p.hasPreviousMediaItem()) p.seekToPreviousMediaItem()
+        else p.seekToDefaultPosition()
         if (p.playbackState == Player.STATE_IDLE) { p.prepare(); p.play() }
     }
+
+    // Stop releases buffered samples and the progressive period. Preparing again builds
+    // a fresh Source at the same position, preserving playWhenReady and shuffle order.
+    fun reloadStream() {
+        val p = player ?: return
+        if (p.currentMediaItem == null || p.playbackState == Player.STATE_ENDED) return
+        quality = ""
+        p.stop()
+        p.prepare()
+    }
+
+    fun changeSpeed(rate: Float) { player?.setPlaybackSpeed(rate) }
 
     fun jump(at: Int) {
         val p = player ?: return

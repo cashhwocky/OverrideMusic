@@ -4,7 +4,6 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -14,7 +13,7 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlin.math.*
 
@@ -33,14 +32,7 @@ fun Turntable(track: Item, modifier: Modifier) {
                 tween(18000,easing=LinearEasing),RepeatMode.Restart))
         }
     }
-    Box(modifier.pointerInput(track.id) {
-        var distance = 0f
-        detectHorizontalDragGestures(
-            onDragStart={ distance=0f },
-            onHorizontalDrag={ change, dx -> change.consume(); distance+=dx },
-            onDragEnd={ if(abs(distance)>size.width*.22f) deck.skip(distance<0) }
-        )
-    }.clickable(onClickLabel="Switch artwork view") { m.toggleArtwork() },contentAlignment=Alignment.Center) {
+    Box(modifier.clickable(onClickLabel="Switch artwork view") { m.toggleArtwork() },contentAlignment=Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
             if (motion<=.01f) return@Canvas
             val u = size.minDimension
@@ -81,7 +73,7 @@ fun GrooveSlider(id: String, progress: Float, enabled: Boolean, update: (Float)-
             .18f+(.33f+random.nextFloat()*.48f)*(.5f+.5f*abs(sin(i*.32f+1.1f)))
         }
     }
-    Slider(progress,update,Modifier.fillMaxWidth(),enabled=enabled,onValueChangeFinished=finish,
+    Slider(progress,update,Modifier.fillMaxWidth().testTag("seek"),enabled=enabled,onValueChangeFinished=finish,
         thumb = { Box(Modifier.size(2.dp,40.dp)) },
         track = {
             Canvas(Modifier.fillMaxWidth().height(39.dp)) {

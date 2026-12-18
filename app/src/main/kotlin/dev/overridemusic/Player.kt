@@ -3,7 +3,6 @@ package dev.overridemusic
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
@@ -14,7 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
@@ -40,7 +39,8 @@ fun PlayerScreen(track: Item) {
             val width = maxWidth
             val compact = h<680.dp
             val margin = if (compact) 20.dp else 26.dp
-            Column(Modifier.widthIn(max=525.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+            val scroll = rememberScrollState()
+            Column(Modifier.widthIn(max=525.dp).fillMaxWidth().verticalScroll(scroll).playerGestures(scroll)
                 .heightIn(min=h).padding(horizontal=margin),horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement=Arrangement.SpaceEvenly) {
                 Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically,
@@ -53,8 +53,8 @@ fun PlayerScreen(track: Item) {
                         Glyph(Icons.Rounded.MoreHoriz,"Track options",27) { m.panel=Overlay(Panel.Options,track) }
                     }
                 }
-                val artSize = minOf(width-margin*2, (h*.46f).coerceAtLeast(225.dp),465.dp)
-                Turntable(track,Modifier.size(artSize))
+                val artSize = minOf(width-margin*2, (h-368.dp).coerceAtLeast(208.dp),465.dp)
+                Turntable(track,Modifier.size(artSize).testTag("artwork"))
                 Row(Modifier.fillMaxWidth().padding(top=12.dp),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end=10.dp)) {
                         Label(track.title,if(compact) 25 else 29,700,lines=2)
@@ -64,7 +64,7 @@ fun PlayerScreen(track: Item) {
                     }
                     if (track.id in m.pendingLikes) CircularProgressIndicator(Modifier.size(30.dp),strokeWidth=3.dp)
                     else Glyph(if (liked) Icons.Rounded.CheckCircle else Icons.Rounded.AddCircleOutline,
-                        if (liked && m.signedIn) "Choose playlist" else if(liked) "Unlike" else "Save to liked songs",
+                        if (liked) "Playlists and unlike" else "Save to liked songs",
                         36,if(liked) Accent else White) { m.save(track) }
                 }
                 Column {
@@ -76,12 +76,23 @@ fun PlayerScreen(track: Item) {
                     }
                     Row(Modifier.fillMaxWidth(),Arrangement.SpaceBetween,Alignment.CenterVertically) {
                         Label(clock((progress*deck.duration).toLong()),13,400,Soft)
-                        Label(when {
-                            verification -> "Sign-in required"
-                            deck.failed -> "Unavailable · Tap retry"
-                            deck.waiting -> "Buffering…"
-                            else -> deck.quality
-                        },13,500,if(deck.failed) Accent else Soft)
+                        Box(Modifier.weight(1f).padding(horizontal=6.dp), Alignment.Center) {
+                            Row(Modifier.testTag("audioQuality").clip(CircleShape).clickable {
+                                m.panel=Overlay(Panel.Quality)
+                            }.heightIn(min=44.dp), verticalAlignment=Alignment.CenterVertically) {
+                                Row(Modifier.clip(CircleShape).background(White.copy(.085f)).padding(11.dp,5.dp),
+                                    verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                                    Icon(Icons.Rounded.GraphicEq, null, Modifier.size(16.dp), Accent)
+                                    Label(when {
+                                        verification -> "Sign-in required"
+                                        deck.failed -> "Unavailable"
+                                        deck.waiting -> "Buffering…"
+                                        else -> deck.quality.ifBlank { m.quality.title }
+                                    },13,500,White,Modifier.weight(1f,false))
+                                    Icon(Icons.Rounded.ExpandMore, null, Modifier.size(16.dp), Soft)
+                                }
+                            }
+                        }
                         Label(if(deck.duration>0) clock(deck.duration) else "–:––",13,400,Soft)
                     }
                 }

@@ -12,7 +12,7 @@ import java.net.UnknownHostException
 import java.net.SocketTimeoutException
 
 enum class Tab(val label: String) { Home("Home"), Search("Search"), Library("Library") }
-enum class Panel { Mixes, Timer, Options, Playlists, Queue, Lyrics, AddSong, NewList, Rename, Remove, SignOut }
+enum class Panel { Quality, Speed, Mixes, Timer, Options, Playlists, Queue, Lyrics, AddSong, NewList, Rename, Remove, SignOut }
 data class Overlay(val type: Panel, val song: Item? = null, val row: Int = -1)
 
 class Music(app: Application) : AndroidViewModel(app) {
@@ -23,7 +23,13 @@ class Music(app: Application) : AndroidViewModel(app) {
     var setup by mutableStateOf(!prefs.getBoolean("intro", false))
     var accent by mutableIntStateOf(prefs.getInt("accent", 0))
         private set
-    var saver by mutableStateOf(prefs.getBoolean("saver", false))
+    var quality by mutableStateOf(StreamQuality.load(prefs.getString("quality", null), prefs.getBoolean("saver", false)))
+        private set
+    var normalize by mutableStateOf(prefs.getBoolean("normalize", false))
+        private set
+    var speed by mutableFloatStateOf(prefs.getFloat("speed", 1f))
+        private set
+    var lyricSize by mutableIntStateOf(prefs.getInt("lyricSize", 24))
         private set
     var signedIn by mutableStateOf(prefs.getBoolean("account", false))
         private set
@@ -37,7 +43,7 @@ class Music(app: Application) : AndroidViewModel(app) {
         recent = (listOf(song) + recent.filterNot { it.id == song.id }).take(40)
         prefs.edit().putString("recent", Catalog.encode(recent)).apply()
     }
-    var displayVinyl by mutableStateOf(prefs.getBoolean("vinyl",true))
+    var displayVinyl by mutableStateOf(prefs.getBoolean("vinyl",false))
         private set
     fun toggleArtwork() {
         displayVinyl = !displayVinyl
@@ -102,7 +108,8 @@ class Music(app: Application) : AndroidViewModel(app) {
     private var epoch = 0
 
     init {
-        YtMusicBridge.dataSaver = saver
+        YtMusicBridge.preference = quality
+        PlaybackOptions.normalize = normalize
         if (!setup) activate()
     }
 
@@ -118,10 +125,29 @@ class Music(app: Application) : AndroidViewModel(app) {
         prefs.edit().putInt("accent", index).apply()
     }
 
-    fun setDataSaver(enabled: Boolean) {
-        saver = enabled
-        YtMusicBridge.dataSaver = enabled
-        prefs.edit().putBoolean("saver", enabled).apply()
+    fun chooseQuality(mode: StreamQuality) {
+        if (quality == mode) return
+        quality = mode
+        YtMusicBridge.preference = mode
+        prefs.edit().putString("quality", mode.name).remove("saver").apply()
+        deck.reloadStream()
+    }
+
+    fun normalizeAudio(enabled: Boolean) {
+        normalize = enabled
+        PlaybackOptions.normalize = enabled
+        prefs.edit().putBoolean("normalize", enabled).apply()
+    }
+
+    fun chooseSpeed(rate: Float) {
+        speed = rate.coerceIn(.5f, 2f)
+        prefs.edit().putFloat("speed", speed).apply()
+        deck.changeSpeed(speed)
+    }
+
+    fun resizeLyrics(delta: Int) {
+        lyricSize = (lyricSize + delta).coerceIn(16, 36)
+        prefs.edit().putInt("lyricSize", lyricSize).apply()
     }
 
     fun finishSetup(connected: Boolean) {
@@ -286,7 +312,7 @@ class Music(app: Application) : AndroidViewModel(app) {
     }
 
     fun save(song: Item) {
-        if (song.id !in likedIds || !signedIn) like(song)
+        if (song.id !in likedIds) like(song)
         else panel = Overlay(Panel.Playlists, song)
     }
 
@@ -328,8 +354,8 @@ class Music(app: Application) : AndroidViewModel(app) {
     fun back() {
         when {
             panel != null -> panel = null
-            settings -> settings = false
             expanded -> expanded = false
+            settings -> settings = false
             pages.isNotEmpty() -> {
                 browseJob?.cancel()
                 pages.removeAt(pages.lastIndex)
