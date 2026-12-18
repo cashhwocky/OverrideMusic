@@ -1,0 +1,40 @@
+# OverrideMusic
+
+An independent Android player for YouTube Music. Built in Kotlin with Jetpack Compose and Media3. Android 8.0 or newer.
+
+[Get the latest APK](https://github.com/cashhwocky/OverrideMusic/releases/latest)
+
+## Listening
+
+Choose one of six accents during setup. Start in guest mode or connect YouTube Music. Search across songs, artists, albums, playlists and videos. Video results play as audio. Swipe the player artwork to skip, use the queue to move or remove songs, or open lyrics when the music service provides them. Playback continues with the screen off.
+
+- Tap **+** to like a song. In guest mode, likes stay on the device. With an account connected, tap the checkmark to pick a YouTube Music playlist. Use the song menu to unlike.
+- In **Library**, open a playlist you own. Use the pencil to rename it and the plus to find a song. The song menu offers move and remove actions when YouTube supplies an editable entry ID. New playlists are private.
+- **Data saver** selects a lower bitrate for new streams. The player shows the format and reported bitrate when available.
+
+## Accounts and privacy
+
+Sign-in opens Google in a dedicated WebView. Session cookies remain in the app's WebView store. The app uses them for authenticated requests to YouTube Music. Searches, artwork and streaming requests go to the music providers. There is no OverrideMusic backend or telemetry. Guest likes and recent activity are stored locally. Guest likes are kept separate from account likes. Signing out stops playback, clears the session and removes local recent activity.
+
+This is an unofficial client. Google can decline WebView sign-in. Service changes, region, network and track availability can affect features. The app uses signed-out stream extraction and does not offer restricted content or a Premium quality guarantee.
+
+## Development
+
+Use JDK 17, Android SDK 36 and the checked-in Gradle wrapper.
+
+```sh
+./gradlew :app:testReleaseUnitTest :app:assembleRelease
+./gradlew :app:connectedDebugAndroidTest
+```
+
+The first-run test expects a clean emulator. It leaves account sign-in untouched. Network probes depend on service availability. Use **Actions → Android → Run workflow** to request the emulator job or include `[device]` in a push to main.
+
+## Credits
+
+The YouTube Music search, stream resolution, request signing and response parsers are adapted from [AlexLMP Revived](https://github.com/cashhwocky/AlexLMPRevived/blob/f40827f34c84261d0bb5cce08093155039e034cd/custom/YtMusicBridge.kt) by cashhwocky, jpb896 and contributors. Changes include a native Media3 range data source, WebView-only session storage, playlist paging and editing by individual playlist entry.
+
+- [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) under the GPL
+- [Outfit](https://github.com/Outfitio/Outfit-Fonts) under the [SIL Open Font License](app/src/main/assets/Outfit-OFL.txt)
+- AndroidX, Material and Coil under Apache 2.0
+
+OverrideMusic is distributed under the [GNU GPL v3](LICENSE). YouTube and YouTube Music are trademarks of their respective owners.

@@ -60,6 +60,8 @@ class Music(app: Application) : AndroidViewModel(app) {
     private val overrides = mutableMapOf<String, Pair<Item, Boolean>>()
     private val pages = mutableStateListOf<Detail>()
     val detail get() = pages.lastOrNull()
+    // Retain scroll offsets when drilling down from search and from home.
+    val offsets = mutableMapOf<String, Pair<Int,Int>>()
     private var browseJob: Job? = null
     private var homeJob: Job? = null
     private var libraryJob: Job? = null
@@ -110,6 +112,7 @@ class Music(app: Application) : AndroidViewModel(app) {
         homeJob?.cancel()
         WebSession.clear()
         profile = emptyMap()
+        offsets.clear()
         deck.clear()
         expanded = false
         clearRecent()
@@ -153,6 +156,7 @@ class Music(app: Application) : AndroidViewModel(app) {
     }
 
     fun sync() {
+        if (editing || pendingLikes.isNotEmpty()) return notify("Wait for changes to finish")
         libraryJob?.cancel()
         likesJob?.cancel()
         likesError = null
@@ -239,6 +243,7 @@ class Music(app: Application) : AndroidViewModel(app) {
     }
 
     fun search(value: String = query, category: Kind = kind, now: Boolean = false) {
+        if (query != value || kind != category) offsets.remove("search")
         query = value
         kind = category
         searchJob?.cancel()
@@ -337,6 +342,8 @@ class Music(app: Application) : AndroidViewModel(app) {
             try {
                 val id = withContext(Dispatchers.IO) { operation() }
                 if (detail?.item?.id == id) reload()
+                libraryJob?.cancel()
+                libraryLoading = false
                 notify("Saved to YouTube Music")
                 try {
                     playlists = withContext(Dispatchers.IO) { Account.libraryPlaylists().items(Kind.Playlist)
@@ -351,7 +358,17 @@ class Music(app: Application) : AndroidViewModel(app) {
     }
 
     fun saveList(id: String, save: Boolean) {
-        mutate { Account.savePlaylist(id, save); id }
+        val savedAlbum = detail?.item?.takeIf { it.kind == Kind.Album }
+        mutate {
+            Account.savePlaylist(id, save)
+            if (savedAlbum != null) {
+                viewModelScope.launch {
+                    val existing = albums.filterNot { it.id == savedAlbum.id }
+                    albums = if (save) listOf(savedAlbum) + existing else existing
+                }
+            }
+            id
+        }
     }
 
     override fun onCleared() { deck.release() }

@@ -22,6 +22,18 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.*
 
 @Composable
+fun restoredList(key: String): LazyListState {
+    val m = music
+    val state = rememberLazyListState(m.offsets[key]?.first ?: 0, m.offsets[key]?.second ?: 0)
+    DisposableEffect(state, key) {
+        onDispose {
+            m.offsets[key] = state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset
+        }
+    }
+    return state
+}
+
+@Composable
 fun Header(title: String, back: Boolean = false, refresh: (() -> Unit)? = null) {
     val m = music
     Row(Modifier.fillMaxWidth().padding(start=if(back) 4.dp else 20.dp,end=10.dp,top=8.dp,bottom=14.dp),
@@ -160,7 +172,7 @@ private fun Feature(tracks: List<Item>) {
 fun Home() {
     val m = music
     val songs = remember(m.home) { m.home.flatMap { it.items }.filter { it.playable }.distinctBy { it.id } }
-    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=18.dp)) {
+    LazyColumn(Modifier.fillMaxSize(),state=restoredList("home"),contentPadding=PaddingValues(bottom=18.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(start=10.dp,end=14.dp,top=9.dp,bottom=14.dp),
                 verticalAlignment=Alignment.CenterVertically) {
@@ -211,8 +223,8 @@ fun Search() {
         Header("Search")
         SearchBox(m.query,"Songs, artists or albums",{ m.search(it) }) { m.rememberQuery(); m.search(now=true) }
         Chips(Kind.entries.map { it.title }, m.kind.ordinal) { m.search(m.query, Kind.entries[it],true) }
-        val list = rememberLazyListState()
-        LaunchedEffect(m.query,m.kind) { list.scrollToItem(0) }
+        val list = restoredList("search")
+        LaunchedEffect(m.query,m.kind) { if ("search" !in m.offsets) list.scrollToItem(0) }
         LazyColumn(state=list,contentPadding=PaddingValues(bottom=24.dp)) {
             when {
                 m.query.isBlank() -> {

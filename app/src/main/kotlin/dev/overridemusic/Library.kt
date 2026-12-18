@@ -77,7 +77,7 @@ fun DetailScreen(page: Detail) {
     } }
     val busy = page.loading || m.editing
     key(item.id) {
-        LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(),state=restoredList("page-"+item.id),contentPadding=PaddingValues(bottom=24.dp)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically) {
                     Glyph(Icons.Rounded.ArrowBack,"Back") { m.back() }
