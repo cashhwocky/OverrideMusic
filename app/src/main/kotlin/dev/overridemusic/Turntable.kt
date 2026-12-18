@@ -13,7 +13,6 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlin.math.*
 
@@ -73,7 +72,7 @@ fun GrooveSlider(id: String, progress: Float, enabled: Boolean, update: (Float)-
             .18f+(.33f+random.nextFloat()*.48f)*(.5f+.5f*abs(sin(i*.32f+1.1f)))
         }
     }
-    Slider(progress,update,Modifier.fillMaxWidth().testTag("seek"),enabled=enabled,onValueChangeFinished=finish,
+    Slider(progress,update,Modifier.fillMaxWidth(),enabled=enabled,onValueChangeFinished=finish,
         thumb = { Box(Modifier.size(2.dp,40.dp)) },
         track = {
             Canvas(Modifier.fillMaxWidth().height(39.dp)) {

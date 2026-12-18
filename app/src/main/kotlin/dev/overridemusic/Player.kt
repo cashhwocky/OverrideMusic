@@ -42,9 +42,9 @@ fun PlayerScreen(track: Item) {
             val scroll = rememberScrollState()
             val seek = remember { SeekArea() }
             Column(Modifier.widthIn(max=525.dp).fillMaxWidth().verticalScroll(scroll).playerGestures(scroll,seek)
-                .heightIn(min=h).padding(horizontal=margin),horizontalAlignment = Alignment.CenterHorizontally,
+                .heightIn(min=h),horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement=Arrangement.SpaceEvenly) {
-                Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically,
+                Row(Modifier.fillMaxWidth().padding(horizontal=margin).heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.SpaceBetween) {
                     Glyph(Icons.Rounded.KeyboardArrowDown,"Minimize",32) { m.expanded=false }
                     Label(if (m.displayVinyl) "On vinyl" else "Now playing",17,600)
@@ -56,7 +56,7 @@ fun PlayerScreen(track: Item) {
                 }
                 val artSize = minOf(width-margin*2, (h-368.dp).coerceAtLeast(208.dp),465.dp)
                 Turntable(track,Modifier.size(artSize).testTag("artwork"))
-                Row(Modifier.fillMaxWidth().padding(top=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(horizontal=margin).padding(top=12.dp),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end=10.dp)) {
                         Label(track.title,if(compact) 25 else 29,700,lines=2)
                         Label(track.subtitle,18,400,White.copy(.77f),Modifier.clickable {
@@ -71,13 +71,16 @@ fun PlayerScreen(track: Item) {
                 Column {
                     var scrubbing by remember(track.id) { mutableStateOf<Float?>(null) }
                     val progress = scrubbing ?: (deck.position.toFloat()/deck.duration.coerceAtLeast(1)).coerceIn(0f,1f)
-                    Box(with(seek) { Modifier.fillMaxWidth().reserveWaveform() }) {
-                        GrooveSlider(track.id,progress,deck.duration>0,{scrubbing=it}) {
-                            scrubbing?.let { deck.seek((it*deck.duration).toLong()) }
-                            scrubbing=null
+                    // Reserve this entire row, including the side gutters around the slider.
+                    Box(with(seek) { Modifier.fillMaxWidth().reserveWaveform().padding(horizontal=margin) }) {
+                        Box(Modifier.fillMaxWidth().testTag("seek")) {
+                            GrooveSlider(track.id,progress,deck.duration>0,{scrubbing=it}) {
+                                scrubbing?.let { deck.seek((it*deck.duration).toLong()) }
+                                scrubbing=null
+                            }
                         }
                     }
-                    Row(Modifier.fillMaxWidth(),Arrangement.SpaceBetween,Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal=margin),Arrangement.SpaceBetween,Alignment.CenterVertically) {
                         Label(clock((progress*deck.duration).toLong()),13,400,Soft)
                         Box(Modifier.weight(1f).padding(horizontal=6.dp), Alignment.Center) {
                             Row(Modifier.testTag("audioQuality").clip(CircleShape).clickable {
@@ -102,7 +105,7 @@ fun PlayerScreen(track: Item) {
                 if (verification) {
                     Action("Sign in to YouTube Music",modifier=Modifier.padding(top=12.dp),click=login)
                 }
-                Row(Modifier.fillMaxWidth().padding(vertical=10.dp),Arrangement.SpaceBetween,Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(horizontal=margin,vertical=10.dp),Arrangement.SpaceBetween,Alignment.CenterVertically) {
                     Glyph(Icons.Rounded.Shuffle,"Shuffle",24,if(deck.shuffle) Accent else Soft) { deck.toggleShuffle() }
                     Glyph(Icons.Rounded.SkipPrevious,"Previous",38,button=52) { deck.skip(false) }
                     Box(contentAlignment=Alignment.Center) {
@@ -117,7 +120,7 @@ fun PlayerScreen(track: Item) {
                     Glyph(if(deck.repeat==Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                         "Repeat",25,if(deck.repeat!=Player.REPEAT_MODE_OFF) Accent else Soft) { deck.cycleRepeat() }
                 }
-                Row(Modifier.fillMaxWidth().padding(bottom=12.dp),Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal=margin).padding(bottom=12.dp),Arrangement.spacedBy(8.dp)) {
                     Action("Lyrics",Icons.Rounded.FormatQuote,Modifier.weight(1f),false) { m.panel=Overlay(Panel.Lyrics,track) }
                     Glyph(Icons.Rounded.Bedtime,"Sleep timer",23,if (Sleep.enabled) Ink else White,
                         if (Sleep.enabled) Accent else Surface2,54) { m.panel=Overlay(Panel.Timer) }

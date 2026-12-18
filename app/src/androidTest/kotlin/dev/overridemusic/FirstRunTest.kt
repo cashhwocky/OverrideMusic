@@ -99,10 +99,14 @@ class FirstRunTest {
                 assertTrue(deck.position in 21000..29000)
             }
             Log.i("OverrideProbe", "Saved menu and paused stream change passed at ${deck.position} ms, ${deck.quality}")
-            ui.onNodeWithTag("seek").performTouchInput { swipeLeft() }
+            val waveform = ui.onNodeWithTag("seek")
+            waveform.performTouchInput { swipeLeft() }
             ui.waitUntil(5000) { deck.position < 12000 }
             ui.runOnIdle { assertEquals(0,deck.index) }
-            Log.i("OverrideProbe", "Waveform drag stayed on the song at ${deck.position} ms")
+            waveform.performTouchInput { swipe(percentOffset(.1f,.5f),percentOffset(.6f,.5f)) }
+            ui.waitUntil(5000) { deck.position in 14000..22000 }
+            ui.runOnIdle { assertEquals(0,deck.index) }
+            Log.i("OverrideProbe", "Waveform drags stayed on the song at ${deck.position} ms")
             ui.onNodeWithTag("fullPlayer").performTouchInput { swipeLeft() }
             ui.waitUntil(12000) { deck.index == 1 && !deck.waiting }
             ui.runOnIdle { deck.seek(8500) }
