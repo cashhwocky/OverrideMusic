@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
 
 @Composable
 fun PlayerScreen(track: Item) {
@@ -72,7 +71,7 @@ fun PlayerScreen(track: Item) {
                 Column {
                     var scrubbing by remember(track.id) { mutableStateOf<Float?>(null) }
                     val progress = scrubbing ?: (deck.position.toFloat()/deck.duration.coerceAtLeast(1)).coerceIn(0f,1f)
-                    Box(Modifier.fillMaxWidth().onGloballyPositioned { seek.slider = it }) {
+                    Box(with(seek) { Modifier.fillMaxWidth().reserveWaveform() }) {
                         GrooveSlider(track.id,progress,deck.duration>0,{scrubbing=it}) {
                             scrubbing?.let { deck.seek((it*deck.duration).toLong()) }
                             scrubbing=null

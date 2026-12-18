@@ -148,6 +148,7 @@ class Deck(
 
     fun skip(forward: Boolean) {
         val p = player ?: return
+        if (BuildConfig.DEBUG) android.util.Log.i("OverrideProbe", "Track swipe/button from $index, forward=$forward")
         if (forward) {
             if (!p.hasNextMediaItem()) return message("End of queue")
             p.seekToNextMediaItem()
@@ -184,7 +185,13 @@ class Deck(
         message(if (next) "Playing next" else "Added to queue")
     }
 
-    fun seek(pos: Long) { player?.seekTo(pos); position = pos }
+    fun seek(pos: Long) {
+        // Do not advance to the next item when a drag touches the very last pixel.
+        val target = pos.coerceIn(0, (duration-1).coerceAtLeast(0))
+        if (BuildConfig.DEBUG) android.util.Log.i("OverrideProbe","Seek to $target of $duration")
+        player?.seekTo(target)
+        position = target
+    }
     fun remove(at: Int) { if (at in queue.indices) player?.removeMediaItem(at) }
     fun move(from: Int, to: Int) { if (from in queue.indices && to in queue.indices) player?.moveMediaItem(from, to) }
     fun toggleShuffle() { player?.shuffleModeEnabled = !shuffle }
