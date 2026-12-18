@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.text.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,7 +39,7 @@ fun Header(title: String, back: Boolean = false, refresh: (() -> Unit)? = null) 
     val m = music
     Row(Modifier.fillMaxWidth().padding(start=if(back) 4.dp else 20.dp,end=10.dp,top=8.dp,bottom=14.dp),
         verticalAlignment=Alignment.CenterVertically) {
-        if (back) Glyph(Icons.Rounded.ArrowBack,"Back") { m.back() }
+        if (back) Glyph(Icons.AutoMirrored.Rounded.ArrowBack,"Back") { m.back() }
         Label(title, if(back) 24 else 38,700,modifier=Modifier.weight(1f))
         if (refresh != null) Glyph(Icons.Rounded.Refresh,"Refresh",tint=Soft,click=refresh)
         if (!m.settings) Glyph(Icons.Rounded.Tune,"Settings",23,bg=Surface1) { m.settings=true }
@@ -145,7 +146,7 @@ private fun Feature(tracks: List<Item>) {
             Row(Modifier.padding(17.dp).background(Ink.copy(.67f),CircleShape).padding(12.dp,7.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 Icon(Icons.Rounded.GraphicEq,null,Modifier.size(18.dp),Accent)
-                Label("  In rotation",14,500)
+                Label(if (item.playable) "  In rotation" else "  Featured",14,500)
             }
             Row(Modifier.align(Alignment.BottomStart).padding(20.dp),
                 verticalAlignment=Alignment.CenterVertically) {
@@ -154,7 +155,8 @@ private fun Feature(tracks: List<Item>) {
                     Label(item.subtitle,16,400,White.copy(.85f))
                 }
                 Box(Modifier.background(Accent,CircleShape).size(55.dp),Alignment.Center) {
-                    Icon(Icons.Rounded.PlayArrow,"Play",Modifier.size(33.dp),Ink)
+                    Icon(if (item.playable) Icons.Rounded.PlayArrow else Icons.Rounded.ChevronRight,
+                        if (item.playable) "Play" else "Open",Modifier.size(33.dp),Ink)
                 }
             }
         }
@@ -185,6 +187,7 @@ fun Home() {
         if (m.homeLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp)) }
         if (m.homeError!=null) item { Notice(m.homeError!!,"You can still search or open your library.") { m.loadHome() } }
         if (songs.isNotEmpty()) item { Feature(songs) }
+        else if (m.home.isNotEmpty()) item { Feature(m.home.first().items) }
         if (m.recent.isNotEmpty()) item { Rail(Shelf("Play it again",m.recent.take(12))) }
         if (songs.size > 1) {
             item { Section("Quick picks") { m.collection("quick","Quick picks",songs) } }

@@ -773,6 +773,19 @@ object Account {
             JSONObject().put("target", JSONObject().put("playlistId", playlistId)), auth = true)
     }
 
+    /** Normal, authenticated Web Music request. Respect all eligibility and content decisions. */
+    fun player(videoId: String, timestamp: Int?): Pair<JSONArray, String> {
+        val body = JSONObject().put("videoId", videoId)
+        if (timestamp != null) body.put("playbackContext", JSONObject().put(
+            "contentPlaybackContext", JSONObject().put("signatureTimestamp",timestamp)))
+        val result = call("player", body, auth=true)
+        if (result.optJSONObject("playabilityStatus")?.optString("status") != "OK")
+            throw IOException("YouTube Music did not authorize this track")
+        val formats = result.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats")
+            ?: throw IOException("No progressive formats")
+        return formats to DESKTOP_UA
+    }
+
     fun rate(videoId: String, like: Boolean) {
         call(
             if (like) "like/like" else "like/removelike",

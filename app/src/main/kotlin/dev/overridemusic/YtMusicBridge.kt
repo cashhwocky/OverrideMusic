@@ -3,6 +3,7 @@
 package dev.overridemusic
 
 import android.net.Uri
+import org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
@@ -39,6 +40,19 @@ internal object YtMusicBridge {
     private val downloader = HttpDownloader()
     @Volatile private var initialized = false
     @Volatile var dataSaver = false
+    @Volatile private var signedIn = false
+    private val verification = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun needsLogin(id: String): Boolean = id in verification && !signedIn
+
+    fun session(connected: Boolean) {
+        if (connected != signedIn) {
+            signedIn = connected
+            cache.clear()
+            verification.clear()
+        }
+    }
+
     private val resolveLocks = Array(16) { Any() }
     private val cache = java.util.Collections.synchronizedMap(
         object : LinkedHashMap<String, Resolved>(96, .75f, true) {
@@ -59,11 +73,22 @@ internal object YtMusicBridge {
         val formatId: String?,
     )
 
+    @androidx.annotation.VisibleForTesting
+    internal fun localTestStream(id: String, url: String, size: Int) {
+        check(BuildConfig.DEBUG && url.startsWith("http://127.0.0.1:") && id.startsWith("testAudio"))
+        cache["$id:false"] = Resolved(url, DEFAULT_UA, "audio/wav", size.toLong(), Long.MAX_VALUE,
+            false, 705, "pcm")
+    }
+
     fun invalidate(id: String) { cache.remove("$id:true"); cache.remove("$id:false") }
 
     fun quality(id: String): String? {
         val stream = synchronized(cache) { cache.entries.lastOrNull { it.key.startsWith("$id:") }?.value } ?: return null
-        val codec = if (stream.mimeType.contains("webm")) "WebM" else "M4A"
+        val codec = when (stream.mimeType) {
+            "audio/webm" -> "WebM"
+            "audio/mp4" -> "M4A"
+            else -> stream.mimeType.substringAfter("/")
+        }
         return if (stream.bitrate > 0) "$codec · ${stream.bitrate} kbps" else codec
     }
 
@@ -275,6 +300,34 @@ internal object YtMusicBridge {
         )
     }
 
+    private fun resolveForAccount(videoId: String, saver: Boolean): Resolved {
+        val timestamp = runCatching { YoutubeJavaScriptPlayerManager.getSignatureTimestamp(videoId) }.getOrNull()
+        val (formats, ua) = Account.player(videoId, timestamp)
+        val audio = (0 until formats.length()).mapNotNull { formats.optJSONObject(it) }
+            .filter { it.optString("mimeType").startsWith("audio/") && it.optInt("bitrate") > 0 }
+            .sortedBy { it.optInt("bitrate") }
+        for (f in if (saver) audio else audio.asReversed()) {
+            var address = f.optString("url")
+            if (address.isBlank()) {
+                val query = Uri.parse("https://music.youtube.com/?" + f.optString("signatureCipher"))
+                val signature = query.getQueryParameter("s") ?: continue
+                val base = query.getQueryParameter("url") ?: continue
+                val sp = query.getQueryParameter("sp") ?: "sig"
+                val sig = YoutubeJavaScriptPlayerManager.deobfuscateSignature(videoId,signature)
+                address = "$base&$sp=" + Uri.encode(sig)
+            }
+            if (!address.startsWith("https://")) continue
+            address = YoutubeJavaScriptPlayerManager.getUrlWithThrottlingParameterDeobfuscated(videoId,address)
+            val uri = Uri.parse(address)
+            val expiry = uri.getQueryParameter("expire")?.toLongOrNull()?.let { it*1000L-300_000L }
+            return Resolved(address,ua,f.optString("mimeType").substringBefore(';'),
+                f.optString("contentLength").toLongOrNull() ?: -1L,
+                expiry ?: (System.currentTimeMillis()+3600_000L),saver,f.optInt("bitrate")/1000,
+                f.optString("itag"))
+        }
+        throw IOException("No audio stream available for this account")
+    }
+
     private fun resolve(videoId: String, force: Boolean, saver: Boolean): Resolved {
         require(VIDEO_ID.matches(videoId))
         val key = "$videoId:$saver"
@@ -283,6 +336,7 @@ internal object YtMusicBridge {
         synchronized(lock) {
             if (!force) cache[key]?.let { if (System.currentTimeMillis() < it.expiresAtMs) return it }
             ensureInit()
+            verification.remove(videoId)
             downloader.startRecordingPlayerAgents()
             val info: StreamInfo
             val agents: List<String>
@@ -291,6 +345,20 @@ internal object YtMusicBridge {
                     ServiceList.YouTube,
                     "https://music.youtube.com/watch?v=$videoId",
                 )
+            } catch (failure: Exception) {
+                val requiresSession = generateSequence<Throwable>(failure) { it.cause }.take(6).any {
+                    it.javaClass.simpleName == "SignInConfirmNotBotException" ||
+                        it.message?.contains("LOGIN_REQUIRED") == true
+                }
+                if (!requiresSession) throw failure
+                if (!signedIn) {
+                    verification.add(videoId)
+                    throw failure
+                }
+                val accountStream = resolveForAccount(videoId, saver)
+                if (!signedIn) throw IOException("Signed out")
+                cache[key] = accountStream
+                return accountStream
             } finally {
                 agents = downloader.stopRecordingPlayerAgents()
             }

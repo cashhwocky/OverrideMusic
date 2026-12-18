@@ -75,6 +75,7 @@ class Music(app: Application) : AndroidViewModel(app) {
     }
 
     private fun activate() {
+        YtMusicBridge.session(signedIn)
         deck.connect()
         loadHome()
         sync()
@@ -102,6 +103,7 @@ class Music(app: Application) : AndroidViewModel(app) {
         overrides.clear()
         pages.clear()
         activate()
+        if (connected && deck.failed) deck.toggle()
     }
 
     fun signOut() {

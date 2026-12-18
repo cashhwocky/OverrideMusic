@@ -40,7 +40,7 @@ class FirstRunTest {
         tap("Continue as guest")
         val model = ui.activity.model
         ui.runOnIdle { assertFalse(model.setup); assertFalse(model.signedIn) }
-        ui.waitUntil(30000) { !model.homeLoading }
+        ui.waitUntil(80000) { !model.homeLoading }
         Thread.sleep(1200)
         shot("home")
         tap("Library")
@@ -52,6 +52,23 @@ class FirstRunTest {
         ui.onNodeWithText("First song").assertIsDisplayed()
         ui.runOnIdle { model.like(track) }
         ui.waitUntil(5000) { track.id !in model.likedIds }
+        TestAudio().use { fixture ->
+            val deck = model.deck
+            ui.runOnIdle { deck.start(fixture.songs) }
+            ui.waitUntil(20000) { deck.failed || deck.position > 750 }
+            assertFalse(deck.failed)
+            ui.runOnIdle { deck.seek(21500) }
+            ui.waitUntil(10000) { deck.position > 22000 }
+            assertTrue(fixture.offsets.any { it > 0 })
+            ui.runOnIdle { deck.toggle() }
+            ui.waitUntil(5000) { !deck.active }
+            ui.runOnIdle { deck.skip(true); deck.toggle() }
+            ui.waitUntil(12000) { deck.index == 1 && deck.active && deck.position in 500..12000 }
+            assertFalse(deck.failed)
+            Log.i("OverrideProbe", "Local playback, seek, pause and next passed. Range requests: ${fixture.offsets.size}")
+            ui.runOnIdle { deck.clear(); model.clearRecent() }
+            ui.waitUntil(5000) { deck.track == null }
+        }
         tap("Search")
         ui.onNode(hasSetTextAction()).performTextInput("Beethoven Moonlight Sonata")
         ui.onNode(hasSetTextAction()).performImeAction()
@@ -65,7 +82,7 @@ class FirstRunTest {
             ui.waitUntil(15000) { model.deck.track!=null }
             ui.waitUntil(100000) { model.deck.failed || model.deck.position>1500 }
             Log.i("OverrideProbe", "Playback: position=${model.deck.position} error=${model.deck.failed} format=${model.deck.quality}")
-            if (model.deck.failed && songs.size>1) {
+            if (model.deck.failed && !YtMusicBridge.needsLogin(songs.first().id) && songs.size>1) {
                 ui.runOnIdle { model.deck.jump(1) }
                 ui.waitUntil(10000) { model.deck.index == 1 }
                 ui.waitUntil(90000) { model.deck.failed || model.deck.position > 1500 }

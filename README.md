@@ -16,7 +16,7 @@ Choose one of six accents during setup. Start in guest mode or connect YouTube M
 
 Sign-in opens Google in a dedicated WebView. Session cookies remain in the app's WebView store. The app uses them for authenticated requests to YouTube Music. Searches, artwork and streaming requests go to the music providers. There is no OverrideMusic backend or telemetry. Guest likes and recent activity are stored locally. Guest likes are kept separate from account likes. Signing out stops playback, clears the session and removes local recent activity.
 
-This is an unofficial client. Google can decline WebView sign-in. Service changes, region, network and track availability can affect features. The app uses signed-out stream extraction and does not offer restricted content or a Premium quality guarantee.
+This is an unofficial client. Google can decline WebView sign-in. Service changes, region, network and track availability can affect features. Playback normally uses public streams. If YouTube requests sign-in, the app can request playback with your connected YouTube Music account. Availability and quality depend on the service.
 
 ## Development
 

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -86,12 +87,12 @@ fun Panels(p: Overlay) {
                         }
                         MenuLine(if(liked) Icons.Rounded.CheckCircle else Icons.Rounded.AddCircleOutline,
                             if(liked) "Remove from liked songs" else "Save to liked songs") { dismiss(); m.like(song) }
-                        MenuLine(Icons.Rounded.PlaylistAdd,"Add to playlist",
+                        MenuLine(Icons.AutoMirrored.Rounded.PlaylistAdd,"Add to playlist",
                             if(!m.signedIn) "Sign in to YouTube Music" else "") {
                             if(m.signedIn) m.panel=Overlay(Panel.Playlists,song) else { dismiss(); login() }
                         }
-                        MenuLine(Icons.Rounded.PlaylistPlay,"Play next") { dismiss(); m.deck.insert(song,true) }
-                        MenuLine(Icons.Rounded.QueueMusic,"Add to queue") { dismiss(); m.deck.insert(song,false) }
+                        MenuLine(Icons.AutoMirrored.Rounded.PlaylistPlay,"Play next") { dismiss(); m.deck.insert(song,true) }
+                        MenuLine(Icons.AutoMirrored.Rounded.QueueMusic,"Add to queue") { dismiss(); m.deck.insert(song,false) }
                         if (song.subtitle.isNotBlank()) MenuLine(Icons.Rounded.Person,"Find artist") {
                             m.navigate(Tab.Search); m.search(song.subtitle,Kind.Artist,true)
                         }

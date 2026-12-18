@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -80,7 +81,7 @@ fun DetailScreen(page: Detail) {
         LazyColumn(Modifier.fillMaxSize(),state=restoredList("page-"+item.id),contentPadding=PaddingValues(bottom=24.dp)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Glyph(Icons.Rounded.ArrowBack,"Back") { m.back() }
+                    Glyph(Icons.AutoMirrored.Rounded.ArrowBack,"Back") { m.back() }
                     Spacer(Modifier.weight(1f))
                     if (owned && !busy) Glyph(Icons.Rounded.Edit,"Rename playlist") { m.panel=Overlay(Panel.Rename) }
                     if (!local || liked && m.signedIn) Glyph(Icons.Rounded.Refresh,"Refresh") {
@@ -157,7 +158,7 @@ fun Settings() {
                     else "Sign in to bring your YouTube Music library here.",16,400,Soft,lines=4)
                 Spacer(Modifier.height(18.dp))
                 if (m.signedIn) {
-                    Action("Sign out", Icons.Rounded.Logout,primary=false) { m.panel=Overlay(Panel.SignOut) }
+                    Action("Sign out", Icons.AutoMirrored.Rounded.Logout,primary=false) { m.panel=Overlay(Panel.SignOut) }
                 } else Action("Sign in to YouTube Music",click=login)
             }
         }

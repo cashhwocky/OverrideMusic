@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -123,7 +124,7 @@ fun Art(item: Item, modifier: Modifier, radius: Int = 12) {
     val shape = if (item.kind == Kind.Artist) CircleShape else RoundedCornerShape(radius.dp)
     Box(modifier.clip(shape).background(Brush.linearGradient(listOf(Accent.copy(alpha = .28f), Surface2))),
         Alignment.Center) {
-        Icon(if (item.kind == Kind.Playlist) Icons.Rounded.QueueMusic else Icons.Rounded.MusicNote,
+        Icon(if (item.kind == Kind.Playlist) Icons.AutoMirrored.Rounded.QueueMusic else Icons.Rounded.MusicNote,
             null, Modifier.fillMaxSize(.36f), White.copy(alpha = .55f))
         if (item.image.isNotBlank()) AsyncImage(item.image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }

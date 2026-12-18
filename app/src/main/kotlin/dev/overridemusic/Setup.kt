@@ -8,6 +8,7 @@ import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -32,10 +33,10 @@ private fun DrawScope.star(p: Offset, r: Float) {
     translate(p.x, p.y) {
         drawPath(Path().apply {
             moveTo(0f, -r)
-            quadraticBezierTo(.08f*r, -.08f*r, r, 0f)
-            quadraticBezierTo(.08f*r, .08f*r, 0f, r)
-            quadraticBezierTo(-.08f*r, .08f*r, -r, 0f)
-            quadraticBezierTo(-.08f*r, -.08f*r, 0f, -r)
+            quadraticTo(.08f*r, -.08f*r, r, 0f)
+            quadraticTo(.08f*r, .08f*r, 0f, r)
+            quadraticTo(-.08f*r, .08f*r, -r, 0f)
+            quadraticTo(-.08f*r, -.08f*r, 0f, -r)
         }, White)
     }
 }
@@ -237,11 +238,11 @@ fun Setup() {
             Row(Modifier.widthIn(max=530.dp).fillMaxWidth().padding(horizontal=24.dp,vertical=6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (stage > 0) {
-                    Glyph(Icons.Rounded.ArrowBack, "Back", bg=Surface2,button=54) { show(stage-1) }
+                    Glyph(Icons.AutoMirrored.Rounded.ArrowBack, "Back", bg=Surface2,button=54) { show(stage-1) }
                     Spacer(Modifier.width(12.dp))
                 }
                 Action(when(stage) { 0 -> "Get started"; 1 -> "Continue"; else -> "Sign in to YouTube Music" },
-                    if (stage < 2) Icons.Rounded.ArrowForward else null, Modifier.weight(1f)) {
+                    if (stage < 2) Icons.AutoMirrored.Rounded.ArrowForward else null, Modifier.weight(1f)) {
                     if (stage < 2) show(stage+1) else login()
                 }
             }

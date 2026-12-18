@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -24,6 +25,8 @@ fun PlayerScreen(track: Item) {
     val m = music
     val deck = m.deck
     val liked = track.id in m.likedIds
+    val login = LocalLogin.current
+    val verification = deck.failed && YtMusicBridge.needsLogin(track.id)
     Box(Modifier.fillMaxSize().background(Ink)) {
         Crossfade(track.image, label="Cover glow") { image ->
             if (image.isNotEmpty()) AsyncImage(image,null,
@@ -80,12 +83,16 @@ fun PlayerScreen(track: Item) {
                     Row(Modifier.fillMaxWidth(),Arrangement.SpaceBetween,Alignment.CenterVertically) {
                         Label(clock((progress*deck.duration).toLong()),13,400,Soft)
                         Label(when {
+                            verification -> "Sign-in required"
                             deck.failed -> "Unavailable · Tap retry"
                             deck.waiting -> "Buffering…"
                             else -> deck.quality
                         },13,500,if(deck.failed) Accent else Soft)
                         Label(if(deck.duration>0) clock(deck.duration) else "–:––",13,400,Soft)
                     }
+                }
+                if (verification) {
+                    Action("Sign in to YouTube Music",modifier=Modifier.padding(top=12.dp),click=login)
                 }
                 Row(Modifier.fillMaxWidth().padding(vertical=10.dp),Arrangement.SpaceBetween,Alignment.CenterVertically) {
                     Glyph(Icons.Rounded.Shuffle,"Shuffle",24,if(deck.shuffle) Accent else Soft) { deck.toggleShuffle() }
@@ -104,7 +111,7 @@ fun PlayerScreen(track: Item) {
                 }
                 Row(Modifier.fillMaxWidth().padding(bottom=12.dp),Arrangement.spacedBy(12.dp)) {
                     Action("Lyrics",Icons.Rounded.FormatQuote,Modifier.weight(1f),false) { m.panel=Overlay(Panel.Lyrics,track) }
-                    Action("Queue",Icons.Rounded.QueueMusic,Modifier.weight(1f),false) { m.panel=Overlay(Panel.Queue) }
+                    Action("Queue",Icons.AutoMirrored.Rounded.QueueMusic,Modifier.weight(1f),false) { m.panel=Overlay(Panel.Queue) }
                 }
             }
         }
