@@ -59,6 +59,8 @@ internal object YtMusicBridge {
         val formatId: String?,
     )
 
+    fun invalidate(id: String) { cache.remove("$id:true"); cache.remove("$id:false") }
+
     fun quality(id: String): String? {
         val stream = synchronized(cache) { cache.entries.lastOrNull { it.key.startsWith("$id:") }?.value } ?: return null
         val codec = if (stream.mimeType.contains("webm")) "WebM" else "M4A"

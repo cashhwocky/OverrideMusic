@@ -1,0 +1,358 @@
+package dev.overridemusic
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.runtime.*
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
+import java.net.UnknownHostException
+import java.net.SocketTimeoutException
+
+enum class Tab(val label: String) { Home("Home"), Search("Search"), Library("Library") }
+enum class Panel { Options, Playlists, Queue, Lyrics, AddSong, NewList, Rename, Remove, SignOut }
+data class Overlay(val type: Panel, val song: Item? = null, val row: Int = -1)
+
+class Music(app: Application) : AndroidViewModel(app) {
+    private val prefs = app.getSharedPreferences("override", Context.MODE_PRIVATE)
+    private val events = Channel<String>(Channel.BUFFERED)
+    val messages = events.receiveAsFlow()
+    fun notify(text: String) { events.trySend(text) }
+    var setup by mutableStateOf(!prefs.getBoolean("intro", false))
+    var accent by mutableIntStateOf(prefs.getInt("accent", 0))
+        private set
+    var saver by mutableStateOf(prefs.getBoolean("saver", false))
+        private set
+    var signedIn by mutableStateOf(prefs.getBoolean("account", false))
+        private set
+    var profile by mutableStateOf<Fields>(emptyMap())
+    var tab by mutableStateOf(Tab.Home)
+    var settings by mutableStateOf(false)
+    var expanded by mutableStateOf(false)
+    var panel by mutableStateOf<Overlay?>(null)
+    var recent by mutableStateOf(Catalog.decode(prefs.getString("recent", null)))
+    val deck = Deck(app, ::notify) { song ->
+        recent = (listOf(song) + recent.filterNot { it.id == song.id }).take(40)
+        prefs.edit().putString("recent", Catalog.encode(recent)).apply()
+    }
+    var home by mutableStateOf<List<Shelf>>(emptyList())
+    var homeLoading by mutableStateOf(false)
+    var homeError by mutableStateOf<String?>(null)
+    var query by mutableStateOf("")
+    var kind by mutableStateOf(Kind.Song)
+    var results by mutableStateOf<List<Item>>(emptyList())
+    var searching by mutableStateOf(false)
+    var searchError by mutableStateOf<String?>(null)
+    var queries by mutableStateOf(prefs.getString("queries", "")!!.split('\n').filter { it.isNotBlank() })
+    var likes by mutableStateOf<List<Item>>(emptyList())
+    val likedIds by derivedStateOf { likes.mapTo(hashSetOf()) { it.id } }
+    var playlists by mutableStateOf<List<Item>>(emptyList())
+    var albums by mutableStateOf<List<Item>>(emptyList())
+    var artists by mutableStateOf<List<Item>>(emptyList())
+    var likesLoading by mutableStateOf(false)
+    var libraryLoading by mutableStateOf(false)
+    var libraryError by mutableStateOf<String?>(null)
+    var likesError by mutableStateOf<String?>(null)
+    var editing by mutableStateOf(false)
+    val pendingLikes = mutableStateListOf<String>()
+    private val overrides = mutableMapOf<String, Pair<Item, Boolean>>()
+    private val pages = mutableStateListOf<Detail>()
+    val detail get() = pages.lastOrNull()
+    private var browseJob: Job? = null
+    private var homeJob: Job? = null
+    private var libraryJob: Job? = null
+    private var likesJob: Job? = null
+    private var searchJob: Job? = null
+    private var epoch = 0
+
+    init {
+        YtMusicBridge.dataSaver = saver
+        if (!setup) activate()
+    }
+
+    private fun activate() {
+        deck.connect()
+        loadHome()
+        sync()
+    }
+
+    fun choose(index: Int) {
+        accent = index
+        prefs.edit().putInt("accent", index).apply()
+    }
+
+    fun setDataSaver(enabled: Boolean) {
+        saver = enabled
+        YtMusicBridge.dataSaver = enabled
+        prefs.edit().putBoolean("saver", enabled).apply()
+    }
+
+    fun finishSetup(connected: Boolean) {
+        setup = false
+        settings = false
+        panel = null
+        epoch++
+        signedIn = connected
+        prefs.edit().putBoolean("account", connected).putBoolean("intro", true).apply()
+        likes = emptyList()
+        overrides.clear()
+        pages.clear()
+        activate()
+    }
+
+    fun signOut() {
+        if (editing || pendingLikes.isNotEmpty()) return notify("Wait for changes to finish")
+        libraryJob?.cancel()
+        likesJob?.cancel()
+        browseJob?.cancel()
+        homeJob?.cancel()
+        WebSession.clear()
+        profile = emptyMap()
+        deck.clear()
+        expanded = false
+        clearRecent()
+        playlists = emptyList()
+        albums = emptyList()
+        artists = emptyList()
+        home = emptyList()
+        finishSetup(false)
+        tab = Tab.Library
+        notify("Signed out of YouTube Music")
+    }
+
+    fun clearRecent() {
+        recent = emptyList()
+        queries = emptyList()
+        prefs.edit().remove("recent").remove("queries").apply()
+    }
+
+    private fun failure(e: Throwable, fallback: String): String {
+        if (e is CancellationException) throw e
+        return when {
+            e is UnknownHostException || e is SocketTimeoutException -> "Can’t reach YouTube Music. Check your connection."
+            e.message.orEmpty().contains("sign", true) || e.message.orEmpty().contains("401") ->
+                "Reconnect YouTube Music in Settings."
+            else -> fallback
+        }
+    }
+
+    fun loadHome() {
+        homeJob?.cancel()
+        homeJob = viewModelScope.launch {
+            homeLoading = true
+            homeError = null
+            val auth = signedIn
+            try {
+                home = withContext(Dispatchers.IO) { Catalog.home(auth) }
+            } catch (e: Exception) {
+                homeError = failure(e, "Couldn’t load your feed.")
+            } finally { if (isActive) homeLoading = false }
+        }
+    }
+
+    fun sync() {
+        libraryJob?.cancel()
+        likesJob?.cancel()
+        likesError = null
+        libraryError = null
+        if (!signedIn) {
+            likesLoading = false
+            libraryLoading = false
+            likes = Catalog.decode(prefs.getString("local", null))
+            return
+        }
+        libraryJob = viewModelScope.launch {
+            libraryLoading = true
+            fun load(read: () -> List<Fields>, kind: Kind, set: (List<Item>) -> Unit) = launch {
+                try {
+                    val data = withContext(Dispatchers.IO) { read().items(kind) }
+                    set(if (kind == Kind.Playlist) data.filterNot { it.id in setOf("LM","LL","WL") } else data)
+                } catch (e: Exception) {
+                    libraryError = failure(e, "Couldn’t sync ${kind.title.lowercase()}. Try refreshing or reconnecting.")
+                }
+            }
+            launch {
+                try { profile = withContext(Dispatchers.IO) { Account.profile() } }
+                catch (e: Exception) { if (e is CancellationException) throw e }
+            }
+            val jobs = listOf(
+                load(Account::libraryPlaylists, Kind.Playlist) { playlists = it },
+                load(Account::libraryAlbums, Kind.Album) { albums = it },
+                load(Account::libraryArtists, Kind.Artist) { artists = it },
+            )
+            jobs.joinAll()
+            libraryLoading = false
+        }
+        overrides.clear()
+        likesJob = viewModelScope.launch {
+            likesLoading = true
+            val active = this
+            try {
+                val data = withContext(Dispatchers.IO) {
+                    Account.playlist("LM", true) { rows ->
+                        active.coroutineContext.ensureActive()
+                        val items = rows.items()
+                        active.launch { applyLikes(items) }
+                    }.rows("tracks").items()
+                }
+                applyLikes(data)
+            } catch (e: Exception) {
+                likesError = failure(e, "Couldn’t finish syncing liked songs.")
+            } finally { if (isActive) likesLoading = false }
+        }
+    }
+
+    private fun applyLikes(items: List<Item>) {
+        val changes = overrides.values.filter { it.second }.map { it.first }.reversed()
+        likes = changes + items.filterNot { it.id in overrides }.distinctBy { it.id }
+    }
+
+    fun like(song: Item) {
+        if (song.id in pendingLikes) return
+        val add = song.id !in likedIds
+        val request = epoch
+        val auth = signedIn
+        pendingLikes.add(song.id)
+        viewModelScope.launch {
+            try {
+                if (auth) withContext(Dispatchers.IO) { Account.rate(song.id, add) }
+                if (request != epoch) return@launch
+                overrides[song.id] = song to add
+                likes = (if (add) listOf(song) else emptyList()) + likes.filterNot { it.id == song.id }
+                if (!auth) prefs.edit().putString("local", Catalog.encode(likes)).apply()
+                notify(when {
+                    !add -> "Removed from liked songs"
+                    auth -> "Saved to YouTube Music"
+                    else -> "Liked on this device"
+                })
+            } catch (e: Exception) {
+                notify(failure(e, "YouTube Music didn’t confirm this change. Refresh your library."))
+            } finally { pendingLikes.remove(song.id) }
+        }
+    }
+
+    fun save(song: Item) {
+        if (song.id !in likedIds || !signedIn) like(song)
+        else panel = Overlay(Panel.Playlists, song)
+    }
+
+    fun search(value: String = query, category: Kind = kind, now: Boolean = false) {
+        query = value
+        kind = category
+        searchJob?.cancel()
+        searchError = null
+        results = emptyList()
+        val term = value.trim()
+        searching = term.isNotBlank()
+        if (!searching) return
+        searchJob = viewModelScope.launch {
+            if (!now) delay(420)
+            try {
+                results = withContext(Dispatchers.IO) { Catalog.search(term, category) }
+            } catch (e: Exception) { searchError = failure(e, "Search didn’t load. Try again.") }
+            finally { if (isActive) searching = false }
+        }
+    }
+
+    fun rememberQuery() {
+        val q = query.trim().replace('\n', ' ')
+        if (tab != Tab.Search || q.isEmpty() || pages.isNotEmpty()) return
+        queries = (listOf(q) + queries.filterNot { it.equals(q, true) }).take(10)
+        prefs.edit().putString("queries", queries.joinToString("\n")).apply()
+    }
+
+    fun navigate(where: Tab) {
+        browseJob?.cancel()
+        pages.clear()
+        settings = false
+        panel = null
+        expanded = false
+        tab = where
+    }
+
+    fun back() {
+        when {
+            panel != null -> panel = null
+            settings -> settings = false
+            expanded -> expanded = false
+            pages.isNotEmpty() -> {
+                browseJob?.cancel()
+                pages.removeAt(pages.lastIndex)
+            }
+            else -> navigate(Tab.Home)
+        }
+    }
+
+    fun open(item: Item, context: List<Item> = listOf(item), index: Int = context.indexOf(item)) {
+        rememberQuery()
+        panel = null
+        if (item.playable) {
+            val playable = context.filter { it.playable }
+            deck.start(playable, context.take(index.coerceAtLeast(0)).count { it.playable })
+            expanded = true
+        } else {
+            expanded = false
+            pages.add(Detail(item, loading = true))
+            reload()
+        }
+    }
+
+    fun collection(id: String, title: String, tracks: List<Item> = emptyList()) {
+        pages.add(Detail(Item(id, title, kind = Kind.Playlist), tracks))
+    }
+
+    fun reload() {
+        val page = detail ?: return
+        browseJob?.cancel()
+        val auth = signedIn
+        val pos = pages.lastIndex
+        browseJob = viewModelScope.launch {
+            pages[pos] = page.copy(loading = true, error = null)
+            try {
+                pages[pos] = withContext(Dispatchers.IO) { Catalog.detail(page.item, auth) }
+            } catch (e: Exception) {
+                pages[pos] = page.copy(loading = false, error = failure(e, "Couldn’t load this collection."))
+            }
+        }
+    }
+
+    fun edit(id: String, action: PlaylistEdit) {
+        mutate {
+            Account.editPlaylist(id, action)
+            id
+        }
+    }
+
+    fun create(title: String, song: Item?) {
+        mutate { Account.createPlaylist(title, song?.id) }
+    }
+
+    private fun mutate(operation: () -> String) {
+        if (!signedIn || editing) return
+        editing = true
+        panel = null
+        viewModelScope.launch {
+            try {
+                val id = withContext(Dispatchers.IO) { operation() }
+                if (detail?.item?.id == id) reload()
+                notify("Saved to YouTube Music")
+                try {
+                    playlists = withContext(Dispatchers.IO) { Account.libraryPlaylists().items(Kind.Playlist)
+                        .filterNot { it.id in setOf("LM", "LL", "WL") } }
+                } catch (e: Exception) {
+                    libraryError = failure(e, "Refresh to see your latest playlists.")
+                }
+            } catch (e: Exception) {
+                notify(failure(e, "Couldn’t confirm the edit. Check that you own this playlist and refresh."))
+            } finally { editing = false }
+        }
+    }
+
+    fun saveList(id: String, save: Boolean) {
+        mutate { Account.savePlaylist(id, save); id }
+    }
+
+    override fun onCleared() { deck.release() }
+}

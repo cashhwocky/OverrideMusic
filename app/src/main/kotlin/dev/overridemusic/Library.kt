@@ -1,0 +1,184 @@
+package dev.overridemusic
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun Library() {
+    val m = music
+    val login = LocalLogin.current
+    var mode by rememberSaveable { mutableIntStateOf(0) }
+    val index = if (m.signedIn) mode else 0
+    val items = when(index) { 1 -> m.albums; 2 -> m.artists; else -> m.playlists }
+    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=24.dp)) {
+        item { Header("Library",refresh=if (m.signedIn) ({ m.sync() }) else null) }
+        item {
+            Row(Modifier.padding(horizontal=18.dp,vertical=6.dp).fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Accent,lerp(Accent,Color.Magenta,.3f))))
+                .clickable { m.collection("liked","Liked songs") }.padding(19.dp,23.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Favorite,null,Modifier.size(39.dp),Ink)
+                Column(Modifier.weight(1f).padding(horizontal=16.dp)) {
+                    Label("Liked songs",23,700,Ink)
+                    val source = when {
+                        m.likesLoading -> "Syncing…"
+                        m.likesError != null -> "Sync incomplete"
+                        m.signedIn -> "YouTube Music"
+                        else -> "On this device"
+                    }
+                    Label("${m.likes.size}  ·  $source",15,500,Ink.copy(.8f))
+                }
+                Icon(Icons.Rounded.ChevronRight,"Open liked songs",Modifier.size(27.dp),Ink)
+            }
+        }
+        if (m.likesError != null) item { Notice(m.likesError!!) { m.sync() } }
+        if (m.recent.isNotEmpty()) item {
+            MenuLine(Icons.Rounded.History,"Recently played") { m.collection("history","Recently played",m.recent) }
+        }
+        if (!m.signedIn) {
+            item {
+                Notice("Bring your playlists", "Sign in to create and edit playlists, sync liked songs and see your saved albums.")
+                Action("Sign in to YouTube Music",modifier=Modifier.padding(horizontal=19.dp).fillMaxWidth(),click=login)
+            }
+        } else {
+            item { Chips(listOf("Playlists","Albums","Artists"), index) { mode=it } }
+            if (index==0) item { MenuLine(Icons.Rounded.Add,"New playlist",color=Accent) { m.panel=Overlay(Panel.NewList) } }
+            if (m.libraryError != null) item { Notice(m.libraryError!!) { m.sync() } }
+            if (m.libraryLoading) item { Loading() }
+            if (items.isEmpty() && !m.libraryLoading && m.libraryError==null)
+                item { Notice("Nothing saved here yet") }
+            items(items) { t -> MusicRow(t,{ m.open(t) }) }
+        }
+    }
+}
+
+@Composable
+fun DetailScreen(page: Detail) {
+    val m = music
+    val item = page.item
+    val liked = item.id=="liked"
+    val local = liked || item.id=="history" || item.id=="quick"
+    val owned = page.owned && m.signedIn
+    val tracks = if (liked) m.likes else page.tracks
+    var filter by rememberSaveable(item.id) { mutableStateOf("") }
+    val visible = remember(tracks,filter) { tracks.withIndex().filter { (_,song) ->
+        filter.isBlank() || song.title.contains(filter,true) || song.subtitle.contains(filter,true)
+    } }
+    val busy = page.loading || m.editing
+    key(item.id) {
+        LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=24.dp)) {
+            item {
+                Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Glyph(Icons.Rounded.ArrowBack,"Back") { m.back() }
+                    Spacer(Modifier.weight(1f))
+                    if (owned && !busy) Glyph(Icons.Rounded.Edit,"Rename playlist") { m.panel=Overlay(Panel.Rename) }
+                    if (!local || liked && m.signedIn) Glyph(Icons.Rounded.Refresh,"Refresh") {
+                        if (liked) m.sync() else if(!busy) m.reload()
+                    }
+                }
+                if (!local) Box(Modifier.fillMaxWidth().padding(bottom=17.dp), Alignment.Center) {
+                    Art(item,Modifier.size(207.dp),25)
+                }
+                Column(Modifier.padding(horizontal=20.dp)) {
+                    Label(item.title,34,700,lines=4)
+                    val meta = listOfNotNull(item.subtitle.takeIf(String::isNotBlank),
+                        if (tracks.isNotEmpty()) "${tracks.size} songs" else null).joinToString("  ·  ")
+                    if (meta.isNotEmpty()) Label(meta,16,400,Soft,Modifier.padding(top=5.dp),lines=3)
+                    Row(Modifier.fillMaxWidth().padding(top=17.dp,bottom=9.dp),
+                        horizontalArrangement=Arrangement.spacedBy(11.dp), verticalAlignment=Alignment.CenterVertically) {
+                        if (tracks.isNotEmpty()) {
+                            Action("Play", Icons.Rounded.PlayArrow, Modifier.weight(1f)) {
+                                m.deck.start(tracks); m.expanded=true
+                            }
+                            Glyph(Icons.Rounded.Shuffle,"Shuffle",bg=Surface2,button=54) {
+                                m.deck.start(tracks,tracks.indices.random(),true); m.expanded=true
+                            }
+                        }
+                        if (owned) Glyph(Icons.Rounded.Add,"Add songs",bg=Surface2,button=54) {
+                            m.panel=Overlay(Panel.AddSong)
+                        }
+                        if (m.signedIn && !owned && page.listId!=null && page.listId.isNotEmpty()) {
+                            val saved = m.playlists.any { it.id==page.listId } || m.albums.any { it.id==item.id }
+                            Glyph(if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                if (saved) "Remove from library" else "Save to library",tint=if(saved) Accent else White,
+                                bg=Surface2,button=54) { m.saveList(page.listId,!saved) }
+                        }
+                    }
+                }
+            }
+            if (tracks.size>7 || filter.isNotBlank()) item {
+                SearchBox(filter, "Find a song", { filter=it })
+            }
+            if (busy || liked && m.likesLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp)) }
+            val error = if(liked) m.likesError else page.error
+            if (error!=null) item { Notice(error) { if (liked) m.sync() else m.reload() } }
+            if (visible.isEmpty() && !busy && error==null && (!liked || !m.likesLoading)) item {
+                Notice(if (filter.isBlank()) "No songs here yet" else "No matching songs",
+                    if (liked && filter.isBlank()) "Tap the plus beside a song in the player to like it." else "")
+            }
+            items(visible) { (i,t) ->
+                MusicRow(t,{ m.open(t,tracks,i) }) {
+                    if (owned && t.entry!=null && !busy) {
+                        Glyph(Icons.Rounded.MoreHoriz,"Edit ${t.title}") { m.panel=Overlay(Panel.Options,t,i) }
+                    } else if (liked) {
+                        Glyph(Icons.Rounded.CheckCircle,"Unlike ${t.title}",tint=Accent) { m.like(t) }
+                        Glyph(Icons.Rounded.MoreHoriz,"Options for ${t.title}") { m.panel=Overlay(Panel.Options,t) }
+                    } else Glyph(Icons.Rounded.MoreHoriz,"Options for ${t.title}") { m.panel=Overlay(Panel.Options,t) }
+                }
+            }
+            items(page.shelves) { Rail(it) }
+        }
+    }
+}
+
+@Composable
+fun Settings() {
+    val m = music
+    val login = LocalLogin.current
+    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=24.dp)) {
+        item { Header("Settings",back=true) }
+        item {
+            Column(Modifier.padding(horizontal=18.dp).fillMaxWidth().clip(RoundedCornerShape(25.dp))
+                .background(Surface1).padding(20.dp)) {
+                Label(m.profile.str("name").ifEmpty { if(m.signedIn) "YouTube Music" else "Listening as guest" },23,600)
+                Spacer(Modifier.height(7.dp))
+                Label(if(m.signedIn) "Likes and playlist changes sync to your account."
+                    else "Sign in to bring your YouTube Music library here.",16,400,Soft,lines=4)
+                Spacer(Modifier.height(18.dp))
+                if (m.signedIn) {
+                    Action("Sign out", Icons.Rounded.Logout,primary=false) { m.panel=Overlay(Panel.SignOut) }
+                } else Action("Sign in to YouTube Music",click=login)
+            }
+        }
+        item {
+            Section("Accent color")
+            Box(Modifier.padding(horizontal=20.dp)) { Swatches() }
+            Section("Playback")
+            Row(Modifier.fillMaxWidth().clickable { m.setDataSaver(!m.saver) }.padding(21.dp,12.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end=14.dp)) {
+                    Label("Data saver",18,600)
+                    Label(if(m.saver) "Use a lower bitrate on the next stream." else "Use the best available audio stream.",
+                        15,400,Soft,lines=4)
+                }
+                Switch(m.saver,{ m.setDataSaver(it) })
+            }
+            Section("On this device")
+            MenuLine(Icons.Rounded.History,"Clear recent activity","Searches and play history on this device") {
+                m.clearRecent(); m.notify("History cleared")
+            }
+            Label("OverrideMusic 1.0.0  ·  Independent client",14,400,Soft,Modifier.padding(21.dp,24.dp),2)
+        }
+    }
+}
