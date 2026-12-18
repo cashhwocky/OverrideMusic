@@ -111,18 +111,19 @@ class FirstRunTest {
             ui.waitUntil(12000) { deck.index == 1 && !deck.waiting }
             ui.runOnIdle { deck.seek(8500) }
             art.performTouchInput { swipeRight() }
-            ui.waitUntil(12000) { deck.index == 0 }
+            ui.waitUntil(12000) { deck.index == 0 && !deck.waiting }
             ui.runOnIdle { assertFalse(model.displayVinyl) }
-            art.performTouchInput { swipeDown() }
-            ui.runOnIdle { assertFalse(model.expanded) }
+            shot("cover")
+            art.performTouchInput { swipe(percentOffset(.5f,.3f),percentOffset(.5f,.95f)) }
+            ui.runOnIdle { assertFalse("Dragging down must minimize",model.expanded) }
             shot("mini")
             val mini = ui.onNodeWithTag("miniPlayer")
             mini.performTouchInput { swipeLeft() }
             ui.waitUntil(10000) { deck.index == 1 }
             mini.performTouchInput { swipeRight() }
             ui.waitUntil(10000) { deck.index == 0 }
-            mini.performTouchInput { swipeUp() }
-            ui.runOnIdle { assertTrue(model.expanded) }
+            mini.performTouchInput { swipe(center,percentOffset(.5f,-1f)) }
+            ui.runOnIdle { assertTrue("Dragging up must expand",model.expanded) }
             Log.i("OverrideProbe", "Artwork, scrub, full/mini previous and next, collapse and expand passed")
             ui.onNodeWithContentDescription("Minimize").performClick()
             tap("Library")

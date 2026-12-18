@@ -62,8 +62,12 @@ private fun Root() {
     }
     Box(Modifier.fillMaxSize().background(Ink)) {
         if (m.setup) Setup() else MainScreen()
-        SnackbarHost(host, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top=56.dp)) {
-            Snackbar(it, shape = RoundedCornerShape(18.dp), containerColor = Surface2, contentColor = White)
+        // Passive notifications must not swallow the next touch on the cover or a control.
+        SnackbarHost(host, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top=56.dp)) { message ->
+            Box(Modifier.padding(horizontal=16.dp,vertical=8.dp).widthIn(max=460.dp)
+                .clip(RoundedCornerShape(19.dp)).background(Surface2).padding(18.dp,12.dp)) {
+                Label(message.visuals.message,15,500,lines=4)
+            }
         }
     }
 }

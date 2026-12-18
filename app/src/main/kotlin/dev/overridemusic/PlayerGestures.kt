@@ -56,8 +56,6 @@ internal fun Modifier.playerGestures(scroll: ScrollState? = null, seek: SeekArea
             val horizontalThreshold = 60.dp.toPx()
             awaitEachGesture {
                 val first = awaitFirstDown(requireUnconsumed = false)
-                if (BuildConfig.DEBUG) android.util.Log.i("OverrideProbe",
-                    "Touch mini=$mini start=${first.position} seek=${seek?.dragging}")
                 if (seek?.dragging == true) return@awaitEachGesture
                 var horizontal: Boolean? = null
                 var distance = 0f
