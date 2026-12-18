@@ -59,8 +59,9 @@ private fun Root() {
     }
     Box(Modifier.fillMaxSize().background(Ink)) {
         if (m.setup) Setup() else MainScreen()
-        SnackbarHost(host, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
-            .padding(bottom = if (m.expanded || m.setup) 68.dp else 90.dp))
+        SnackbarHost(host, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top=56.dp)) {
+            Snackbar(it, shape = RoundedCornerShape(18.dp), containerColor = Surface2, contentColor = White)
+        }
     }
 }
 

@@ -26,6 +26,13 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+        if (BuildConfig.DEBUG) player.addListener(object : androidx.media3.common.Player.Listener {
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                val reason = generateSequence<Throwable>(error) { it.cause }.take(6)
+                    .joinToString(" -> ") { "${it.javaClass.simpleName}: ${it.message?.substringBefore("http")?.take(120)}" }
+                android.util.Log.i("OverrideProbe", "Playback failure: $reason")
+            }
+        })
         val intent = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT

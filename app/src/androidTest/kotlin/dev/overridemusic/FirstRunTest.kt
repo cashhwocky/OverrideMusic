@@ -40,6 +40,9 @@ class FirstRunTest {
         tap("Continue as guest")
         val model = ui.activity.model
         ui.runOnIdle { assertFalse(model.setup); assertFalse(model.signedIn) }
+        ui.waitUntil(30000) { !model.homeLoading }
+        Thread.sleep(1200)
+        shot("home")
         tap("Library")
         ui.onNodeWithText("Liked songs").assertIsDisplayed()
         val track = Item("abcdefghijk","First song","Test artist",seconds=174)
@@ -53,6 +56,7 @@ class FirstRunTest {
         ui.onNode(hasSetTextAction()).performTextInput("Beethoven Moonlight Sonata")
         ui.onNode(hasSetTextAction()).performImeAction()
         ui.waitUntil(90000) { !model.searching }
+        Thread.sleep(1200)
         shot("search")
         val songs = ui.runOnIdle { model.results }
         Log.i("OverrideProbe", "Search results: ${songs.size}")
@@ -61,13 +65,20 @@ class FirstRunTest {
             ui.waitUntil(15000) { model.deck.track!=null }
             ui.waitUntil(100000) { model.deck.failed || model.deck.position>1500 }
             Log.i("OverrideProbe", "Playback: position=${model.deck.position} error=${model.deck.failed} format=${model.deck.quality}")
+            if (model.deck.failed && songs.size>1) {
+                ui.runOnIdle { model.deck.jump(1) }
+                ui.waitUntil(10000) { model.deck.index == 1 }
+                ui.waitUntil(90000) { model.deck.failed || model.deck.position > 1500 }
+                Log.i("OverrideProbe", "Second: position=${model.deck.position} error=${model.deck.failed} format=${model.deck.quality}")
+            }
             shot("player")
+            val next = model.deck.index + 1
             ui.runOnIdle {
                 if (model.deck.active) model.deck.toggle()
                 model.deck.insert(track,true)
             }
-            ui.waitUntil(5000) { model.deck.queue.size>1 && model.deck.queue[1].id==track.id }
-            ui.runOnIdle { model.deck.remove(1) }
+            ui.waitUntil(5000) { model.deck.queue.size>next && model.deck.queue[next].id==track.id }
+            ui.runOnIdle { model.deck.remove(next) }
             ui.waitUntil(5000) { model.deck.queue.size==songs.size }
         }
     }
