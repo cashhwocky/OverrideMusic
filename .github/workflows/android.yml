@@ -289,20 +289,51 @@ jobs:
 
   publish-update:
     needs: offline
+    if: always() && github.event_name == 'push' && (needs.offline.result == 'success' || startsWith(github.event.head_commit.message, 'Publish verified v'))
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check that app sources match the verified build
+        id: manifest
+        env:
+          SIGNING_RESULT: ${{ needs.offline.result }}
+        run: |
+          set -euo pipefail
+          manifest=.github/signatures/latest.json
+          source="$(jq -r .source "$manifest")"
+          version="$(jq -r .version "$manifest")"
+          hash="$(jq -r .apk_sha256 "$manifest")"
+          run="$GITHUB_RUN_ID"
+          if [[ "$SIGNING_RESULT" != success ]]; then
+            run="$(jq -r .verified_run "$manifest")"
+          fi
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$run" =~ ^[0-9]+$ && "$source" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$hash" =~ ^[a-f0-9]{64}$ ]]
+          git diff --exit-code "$source" "$GITHUB_SHA" -- app gradle gradlew gradlew.bat gradle.properties settings.gradle.kts build.gradle.kts
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           name: signed-update
+          run-id: ${{ steps.manifest.outputs.run }}
+          github-token: ${{ github.token }}
+          path: verified
       - name: Publish the verified update
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.offline.outputs.tag }}
-          SOURCE: ${{ needs.offline.outputs.source }}
+          VERSION: ${{ steps.manifest.outputs.version }}
+          DIGEST: ${{ steps.manifest.outputs.hash }}
         run: |
           set -euo pipefail
+          cd verified
+          printf '%s  OverrideMusic-%s.apk\n' "$DIGEST" "$VERSION" | sha256sum -c -
           sha256sum -c ./*.sha256
-          gh release create "$TAG" ./*.apk ./*.sha256 --latest --repo "$GITHUB_REPOSITORY" \
-            --title "OverrideMusic $TAG" --target "$SOURCE" --notes-file notes.md
+          gh release create "v$VERSION" ./*.apk ./*.sha256 --latest --repo "$GITHUB_REPOSITORY" \
+            --title "OverrideMusic v$VERSION" --target "$GITHUB_SHA" --notes-file notes.md
