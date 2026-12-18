@@ -4,6 +4,14 @@ An independent Android player for YouTube Music. Built in Kotlin with Jetpack Co
 
 [Get the latest APK](https://github.com/cashhwocky/OverrideMusic/releases/latest)
 
+## New in 1.1
+
+Daily Spin blends discoveries, liked songs and recent plays. Tap the sliders beside Play mix to choose a source and target length. The queue uses whole tracks, so the time is approximate. The player now has a rotating record, a cover-only view, an interactive waveform and a sleep timer. Tap the sleeve to switch views.
+
+![Daily Spin and the vinyl player with the service’s sign-in prompt](docs/turntable.webp)
+
+## First launch
+
 ![OverrideMusic setup showing the record, accent picker and sign-in screen](docs/setup.webp)
 
 ## Listening
@@ -51,5 +59,7 @@ A release needs the **same** signing key and a higher Android `versionCode`. Kee
 | `KEYSTORE_PASSWORD` | Its store password |
 
 Set `versionName` to the next three-number version and increase `versionCode` in `app/build.gradle.kts`. On main, a commit whose message starts with `Release v` runs the tests and build, signs the APK, verifies the signature and publishes the APK with its SHA-256 checksum. Other pushes never request signing credentials.
+
+Version 1.1.0 was signed offline. The signature patch in `.github/signatures` is a binary Git diff from the unsigned APK to the signed APK. The workflow checks the original build hash, applies this public signature, verifies the final hash and certificate, then tests the in-place update on Android before publishing. The private key stays outside the repository.
 
 On main, include `[verify-apk]` in a commit message to install the latest public APK on an Android emulator and test the setup and library screens. The workflow also checks the original signing certificate fingerprint.

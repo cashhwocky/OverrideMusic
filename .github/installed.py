@@ -45,7 +45,7 @@ def tap(label, previous):
     raise AssertionError("Missing control " + label)
 
 
-print(adb("install", str(next(Path(".").glob("*.apk")))))
+print(adb("install", "-r", str(next(Path(".").glob("*.apk")))))
 adb("logcat", "-c")
 try:
     print(adb("shell", "am", "start", "-W", "-n", APP + "/.MainActivity"))

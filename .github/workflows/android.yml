@@ -197,3 +197,112 @@ jobs:
           name: release-screens
           path: release-screens
           retention-days: 3
+
+  offline:
+    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Publish signed v')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      source: ${{ steps.meta.outputs.source }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Select the tested build
+        id: meta
+        run: |
+          set -euo pipefail
+          manifest=.github/signatures/latest.json
+          version="$(jq -r .version "$manifest")"
+          run="$(jq -r .build_run "$manifest")"
+          source="$(jq -r .source "$manifest")"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$run" =~ ^[0-9]+$ && "$source" =~ ^[a-f0-9]{40}$ ]]
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: offline-signing
+          run-id: ${{ steps.meta.outputs.run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/candidate
+      - name: Restore the offline signature and verify every byte
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          manifest="$GITHUB_WORKSPACE/.github/signatures/latest.json"
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          mkdir -p signed
+          cd "$RUNNER_TEMP/candidate"
+          printf '%s  unsigned.apk\n' "$(jq -r .unsigned_sha256 "$manifest")" | sha256sum -c -
+          mv unsigned.apk OverrideMusic.apk
+          git apply "$GITHUB_WORKSPACE/.github/signatures/$VERSION.patch"
+          printf '%s  OverrideMusic.apk\n' "$(jq -r .apk_sha256 "$manifest")" | sha256sum -c -
+          "$tools/apksigner" verify --verbose --print-certs OverrideMusic.apk | tee "$RUNNER_TEMP/signature"
+          grep -Fqx 'Number of signers: 1' "$RUNNER_TEMP/signature"
+          [[ "$(awk '/certificate SHA-256 digest:/ { print $NF }' "$RUNNER_TEMP/signature" | sort -u)" == "$SIGNER_SHA256" ]]
+          "$tools/zipalign" -c 4 OverrideMusic.apk
+          "$tools/aapt" dump badging OverrideMusic.apk > "$RUNNER_TEMP/badging"
+          grep -F "package: name='dev.overridemusic'" "$RUNNER_TEMP/badging" | grep -F "versionName='$VERSION'"
+          if grep -q '^application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
+          output="OverrideMusic-$VERSION.apk"
+          mv OverrideMusic.apk "$GITHUB_WORKSPACE/signed/$output"
+          cd "$GITHUB_WORKSPACE/signed"
+          sha256sum "$output" | tee "$output.sha256"
+          cp "../.github/signatures/$VERSION.md" notes.md
+      - name: Prepare in-place upgrade test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.0.0 --pattern '*.apk' --dir previous --repo "$GITHUB_REPOSITORY"
+          cp signed/*.apk .
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install over v1.0 and open the signed update
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          script: |
+            adb install previous/*.apk
+            python3 .github/installed.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: signed-screens
+          path: release-screens
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-update
+          path: signed
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-update:
+    needs: offline
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-update
+      - name: Publish the verified update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.offline.outputs.tag }}
+          SOURCE: ${{ needs.offline.outputs.source }}
+        run: |
+          set -euo pipefail
+          sha256sum -c ./*.sha256
+          gh release create "$TAG" ./*.apk ./*.sha256 --latest --repo "$GITHUB_REPOSITORY" \
+            --title "OverrideMusic $TAG" --target "$SOURCE" --notes-file notes.md
