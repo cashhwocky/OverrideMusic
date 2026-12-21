@@ -244,7 +244,7 @@ canvas { display: block; }
 .pbtm .act { flex: 1; }
 
 /* sheet */
-#sheet { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+#sheet { position: fixed; inset: 0; z-index: 80; pointer-events: none; }
 #sheet .scrim { position: absolute; inset: 0; background: rgba(0,0,0,.45); opacity: 0; transition: opacity .3s; }
 #sheet .panel { position: absolute; left: 0; right: 0; bottom: 0; max-height: 88vh; overflow-y: auto; background: var(--s1); border-radius: 28px 28px 0 0;
   padding: 10px 0 calc(var(--bot) + 16px); transform: translateY(105%); transition: transform .4s var(--ease); scrollbar-width: none; max-width: 640px; margin: 0 auto; }

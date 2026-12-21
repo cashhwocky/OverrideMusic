@@ -4,12 +4,18 @@
 // No accounts, no storage, no logs: every request is answered and forgotten.
 //
 // Deploy:  npx supabase functions deploy overridemusic --no-verify-jwt --project-ref <ref>
+//
+// Sign-in uses Google's TV sign-in (enter a code at google.com/device). It needs
+// your own Google OAuth client ("TVs and Limited Input devices") stored as the
+// secrets GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET. Tokens stay on the user's
+// device: each request carries them in the x-yt-auth header, and a refreshed
+// token comes back in the same header.
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "content-type, range, authorization, apikey, x-client-info",
+  "Access-Control-Allow-Headers": "content-type, range, authorization, apikey, x-client-info, x-yt-auth",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Expose-Headers": "content-range, content-length, accept-ranges, x-quality",
+  "Access-Control-Expose-Headers": "content-range, content-length, accept-ranges, x-quality, x-yt-auth",
 };
 
 const json = (data: unknown, status = 200, extra: Record<string, string> = {}) =>
@@ -28,9 +34,9 @@ const WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KH
 const WEB_VERSION = "1.20241211.07.00";
 let visitorData: string | null = null;
 
-async function ytCall(endpoint: string, body: Record<string, unknown>) {
+async function ytCall(endpoint: string, body: Record<string, unknown>, bearer?: string) {
   const ctx = {
-    client: { clientName: "WEB_REMIX", clientVersion: WEB_VERSION, hl: "en", gl: "US", ...(visitorData ? { visitorData } : {}) },
+    client: { clientName: "WEB_REMIX", clientVersion: WEB_VERSION, hl: "en", gl: "US", ...(visitorData && !bearer ? { visitorData } : {}) },
   };
   const r = await fetch(`${YTM}/${endpoint}?prettyPrint=false`, {
     method: "POST",
@@ -41,10 +47,12 @@ async function ytCall(endpoint: string, body: Record<string, unknown>) {
       referer: "https://music.youtube.com/",
       "x-youtube-client-name": "67",
       "x-youtube-client-version": WEB_VERSION,
-      ...(visitorData ? { "x-goog-visitor-id": visitorData } : {}),
+      ...(visitorData && !bearer ? { "x-goog-visitor-id": visitorData } : {}),
+      ...(bearer ? { authorization: `Bearer ${bearer}`, "x-goog-request-time": String(Math.floor(Date.now() / 1000)) } : {}),
     },
     body: JSON.stringify({ context: ctx, ...body }),
   });
+  if (r.status === 401 && bearer) throw new HttpError(401, "Your YouTube Music sign-in expired. Sign in again in Settings.");
   if (!r.ok) throw new HttpError(502, `YouTube Music HTTP ${r.status}`);
   const j = await r.json();
   if (!visitorData && j?.responseContext?.visitorData) visitorData = j.responseContext.visitorData;
@@ -102,6 +110,7 @@ function ytRow(r: any, fallbackArt: string | null = null, fallbackArtist = "", f
     const plain = runs.map((x) => x.text).filter((x: string) => x !== " • " && x !== " & " && x !== ", ");
     const artist = artists.length ? artists.map((x) => x.text).join(", ") : (fallbackArtist || (plain[0] === "Song" || plain[0] === "Video" ? plain[1] : plain[0]) || "");
     return {
+      entry: r.playlistItemData?.playlistSetVideoId ?? undefined,
       kind: "track", src: "yt", id: `yt_${videoId}`, vid: videoId, title, artist,
       artistId: artists[0]?.navigationEndpoint?.browseEndpoint?.browseId ?? "",
       album: albumRun?.text ?? fallbackAlbum, albumId: albumRun?.navigationEndpoint?.browseEndpoint?.browseId ?? "",
@@ -232,10 +241,10 @@ async function ytAudio(videoId: string, quality = "Best") {
   throw new HttpError(502, `YouTube wouldn't play this here (${reasons.join("; ")})`);
 }
 
-async function yt(req: Request, action: string, p: URLSearchParams): Promise<Response> {
+async function yt(req: Request, action: string, p: URLSearchParams, tok?: string): Promise<Response> {
   switch (action) {
     case "home": {
-      const r = await ytCall("browse", { browseId: "FEmusic_home" });
+      const r = await ytCall("browse", { browseId: "FEmusic_home" }, tok);
       return json({ shelves: ytShelves(r) });
     }
     case "find": {
@@ -302,18 +311,19 @@ async function yt(req: Request, action: string, p: URLSearchParams): Promise<Res
         });
         return json({ kind: "playlist", src: "yt", id, title: p.get("title") ?? "Mix", sub: "YouTube Music", art: tracks[0]?.art ?? null, tracks });
       }
-      const r = await ytCall("browse", { browseId: id.startsWith("VL") ? id : `VL${id}` });
+      const r = await ytCall("browse", { browseId: id.startsWith("VL") ? id : `VL${id}` }, tok);
+      const owned = !!first(r, "musicEditablePlaylistDetailHeaderRenderer");
       const head = first(r, "musicResponsiveHeaderRenderer") ?? first(r, "musicDetailHeaderRenderer") ?? first(r, "musicEditablePlaylistDetailHeaderRenderer") ?? {};
       const art = thumb(head.thumbnail);
       let tracks = all(r, "musicResponsiveListItemRenderer").map((x) => ytRow(x)).filter((x: any) => x?.kind === "track");
       let cont = first(r, "continuationCommand")?.token ?? first(r, "nextContinuationData")?.continuation;
       for (let i = 0; cont && i < 4; i++) {
-        const c = await ytCall("browse", { continuation: cont }).catch(() => null);
+        const c = await ytCall("browse", { continuation: cont }, tok).catch(() => null);
         if (!c) break;
         tracks = tracks.concat(all(c, "musicResponsiveListItemRenderer").map((x) => ytRow(x)).filter((x: any) => x?.kind === "track"));
         cont = first(c, "continuationCommand")?.token ?? first(c, "nextContinuationData")?.continuation;
       }
-      return json({ kind: "playlist", src: "yt", id, title: text(head.title), sub: text(head.straplineTextOne) || text(head.subtitle), info: text(head.secondSubtitle), art: art ?? tracks[0]?.art ?? null, tracks });
+      return json({ kind: "playlist", src: "yt", id, owned, title: text(head.title), sub: text(head.straplineTextOne) || text(head.subtitle), info: text(head.secondSubtitle), art: art ?? tracks[0]?.art ?? null, tracks });
     }
     case "artist": {
       const id = p.get("id")!;
@@ -364,6 +374,128 @@ async function yt(req: Request, action: string, p: URLSearchParams): Promise<Res
   throw new HttpError(404, "Unknown YouTube Music action");
 }
 
+
+// ═══════════════════════════════ Account (Google TV sign-in) ═══════════════════════════════
+
+const SCOPE = "https://www.googleapis.com/auth/youtube";
+type YtAuth = { access: string; refresh?: string; expires?: number; name?: string; photo?: string | null };
+const clientId = () => Deno.env.get("GOOGLE_CLIENT_ID") ?? "";
+const clientSecret = () => Deno.env.get("GOOGLE_CLIENT_SECRET") ?? "";
+const pack = (a: YtAuth) => btoa(JSON.stringify(a));
+function readAuth(req: Request): YtAuth | null {
+  const h = req.headers.get("x-yt-auth");
+  if (!h) return null;
+  try { return JSON.parse(atob(h)); } catch { return null; }
+}
+async function google(path: string, params: Record<string, string>) {
+  const r = await fetch(`https://oauth2.googleapis.com/${path}`, {
+    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(params),
+  });
+  let j: any = {};
+  try { j = await r.json(); } catch { /* */ }
+  return { status: r.status, j };
+}
+async function fresh(a: YtAuth): Promise<[YtAuth, boolean]> {
+  if (a.expires && Date.now() < a.expires - 60_000) return [a, false];
+  if (!a.refresh) return [a, false];
+  const { status, j } = await google("token", { client_id: clientId(), client_secret: clientSecret(), refresh_token: a.refresh, grant_type: "refresh_token" });
+  if (status !== 200) throw new HttpError(401, "Your YouTube Music sign-in expired. Sign in again in Settings.");
+  return [{ ...a, access: j.access_token, expires: Date.now() + (j.expires_in ?? 3600) * 1000 }, true];
+}
+async function profile(tok: string) {
+  const r = await ytCall("account/account_menu", {}, tok).catch(() => null);
+  const h = first(r, "activeAccountHeaderRenderer");
+  return { name: text(h?.accountName) || "YouTube Music", photo: thumb(h?.accountPhoto) };
+}
+async function pages(tok: string, browseId: string, pick: (r: any) => any[], max = 6) {
+  let r = await ytCall("browse", { browseId }, tok);
+  let out = pick(r);
+  let cont = first(r, "continuationCommand")?.token ?? first(r, "nextContinuationData")?.continuation;
+  for (let i = 0; cont && i < max; i++) {
+    r = await ytCall("browse", { continuation: cont }, tok).catch(() => null);
+    if (!r) break;
+    out = out.concat(pick(r));
+    cont = first(r, "continuationCommand")?.token ?? first(r, "nextContinuationData")?.continuation;
+  }
+  return out;
+}
+async function account(req: Request, action: string, p: URLSearchParams, body: any): Promise<Response> {
+  if (action === "login-start") {
+    if (!clientId()) throw new HttpError(503, "Sign-in isn't set up on the server yet (missing GOOGLE_CLIENT_ID).");
+    const { status, j } = await google("device/code", { client_id: clientId(), scope: SCOPE });
+    if (status !== 200) throw new HttpError(502, j.error_description ?? j.error ?? `Google HTTP ${status}`);
+    return json({ deviceCode: j.device_code, userCode: j.user_code, url: j.verification_url ?? "https://www.google.com/device", interval: j.interval ?? 5, expiresIn: j.expires_in ?? 1800 });
+  }
+  if (action === "login-poll") {
+    const { status, j } = await google("token", {
+      client_id: clientId(), client_secret: clientSecret(), device_code: String(body?.deviceCode ?? ""),
+      grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+    });
+    if (status !== 200) {
+      if (j.error === "authorization_pending" || j.error === "slow_down") return json({ pending: true });
+      throw new HttpError(400, j.error === "access_denied" ? "Sign-in was cancelled." : j.error_description ?? j.error ?? "Sign-in failed");
+    }
+    const me = await profile(j.access_token);
+    const a: YtAuth = { access: j.access_token, refresh: j.refresh_token, expires: Date.now() + (j.expires_in ?? 3600) * 1000, ...me };
+    return json({ ok: true, name: me.name, photo: me.photo }, 200, { "x-yt-auth": pack(a) });
+  }
+  const saved = readAuth(req);
+  if (!saved?.access) throw new HttpError(401, "Sign in to YouTube Music first.");
+  const [a, changed] = await fresh(saved);
+  const tok = a.access;
+  const out = (data: unknown) => json(data, 200, changed ? { "x-yt-auth": pack(a) } : {});
+  const send = async (res: Response) => {
+    if (!changed) return res;
+    const h = new Headers(res.headers); h.set("x-yt-auth", pack(a));
+    return new Response(res.body, { status: res.status, headers: h });
+  };
+  switch (action) {
+    case "me": return out({ name: a.name, photo: a.photo });
+    case "home": case "playlist": return send(await yt(req, action, p, tok));
+    case "likes": {
+      const tracks = await pages(tok, "FEmusic_liked_videos", (r) => all(r, "musicResponsiveListItemRenderer").map((x) => ytRow(x)).filter((x: any) => x?.kind === "track"), 20);
+      return out({ tracks });
+    }
+    case "library": {
+      const cards = (r: any) => all(r, "musicTwoRowItemRenderer").map(ytCard).filter(Boolean);
+      const rows = (r: any) => all(r, "musicResponsiveListItemRenderer").map((x) => ytRow(x)).filter(Boolean);
+      const [playlists, albums, artists] = await Promise.all([
+        pages(tok, "FEmusic_liked_playlists", cards, 3).catch(() => []),
+        pages(tok, "FEmusic_liked_albums", cards, 3).catch(() => []),
+        pages(tok, "FEmusic_library_corpus_track_artists", (r) => [...rows(r), ...cards(r)], 3).catch(() => []),
+      ]);
+      return out({
+        playlists: playlists.filter((x: any) => x.kind === "playlist" && x.id !== "LM" && x.id !== "SE"),
+        albums: albums.filter((x: any) => x.kind === "album"),
+        artists: artists.filter((x: any) => x.kind === "artist"),
+      });
+    }
+    case "like": {
+      const on = body?.on !== false;
+      const target = body?.playlistId ? { playlistId: body.playlistId } : { videoId: String(body?.videoId ?? "") };
+      await ytCall(on ? "like/like" : "like/removelike", { target }, tok);
+      return out({ ok: true });
+    }
+    case "create": {
+      const r = await ytCall("playlist/create", { title: String(body?.title ?? "New playlist").slice(0, 150), privacyStatus: "PRIVATE", videoIds: body?.videoIds ?? [] }, tok);
+      return out({ id: r.playlistId });
+    }
+    case "edit": {
+      const id = String(body?.playlistId ?? "").replace(/^VL/, "");
+      const actions: any[] = [];
+      if (body?.add) actions.push({ action: "ACTION_ADD_VIDEO", addedVideoId: body.add, dedupeOption: "DEDUPE_OPTION_SKIP" });
+      if (body?.remove) actions.push({ action: "ACTION_REMOVE_VIDEO", setVideoId: body.remove.entry, removedVideoId: body.remove.videoId });
+      if (body?.rename) actions.push({ action: "ACTION_SET_PLAYLIST_NAME", playlistName: String(body.rename).slice(0, 150) });
+      if (body?.move) actions.push({ action: "ACTION_MOVE_VIDEO_BEFORE", setVideoId: body.move.entry, ...(body.move.before ? { movedSetVideoIdSuccessor: body.move.before } : {}) });
+      if (!actions.length) throw new HttpError(400, "Nothing to change");
+      const r = await ytCall("browse/edit_playlist", { playlistId: id, actions }, tok);
+      if (r.status && r.status !== "STATUS_SUCCEEDED") throw new HttpError(502, "YouTube Music didn't accept that change.");
+      return out({ ok: true });
+    }
+  }
+  throw new HttpError(404, "Unknown account action");
+}
+
 // ═══════════════════════════════ Router ═══════════════════════════════
 
 Deno.serve(async (req) => {
@@ -372,9 +504,12 @@ Deno.serve(async (req) => {
   // Path looks like /overridemusic/<action> (or /functions/v1/overridemusic/...).
   const parts = url.pathname.split("/").filter(Boolean);
   const at = parts.indexOf("overridemusic");
-  const [action] = parts.slice(at + 1);
+  const [action, sub] = parts.slice(at + 1);
+  let body: any = null;
+  if (req.method === "POST") { try { body = await req.json(); } catch { /* */ } }
   try {
-    if (!action) return json({ ok: true, app: "OverrideMusic web", version: 1 });
+    if (!action) return json({ ok: true, app: "OverrideMusic web", version: 2, signIn: !!clientId() });
+    if (action === "account") return await account(req, sub ?? "", url.searchParams, body);
     return await yt(req, action, url.searchParams);
   } catch (e) {
     const status = e instanceof HttpError ? e.status : 500;

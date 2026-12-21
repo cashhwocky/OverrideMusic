@@ -53,12 +53,18 @@ This is an unofficial client. Google can decline WebView sign-in. Service change
 
 ## Web app
 
-OverrideMusic also runs as a web app, made for iPhone: open the [web app](https://cashhwocky.github.io/OverrideMusic/app/) in Safari, tap Share, then Add to Home Screen. It keeps playing with the screen locked and shows lock screen controls. It has the same setup, accents, Daily spin, vinyl player, queue, lyrics and sleep timer as the Android app. It listens as a guest: likes, playlists and history stay in the browser.
+OverrideMusic also runs as a web app, made for iPhone: open the [web app](https://cashhwocky.github.io/OverrideMusic/app/) in Safari, tap Share, then Add to Home Screen. It keeps playing with the screen locked and shows lock screen controls. It has the same setup, accents, Daily spin, vinyl player, queue, lyrics and sleep timer as the Android app. Sign in to YouTube Music with a code at google.com/device to sync liked songs, playlists, albums and artists, or continue as a guest and keep likes in the browser.
 
 The site lives in `web/` and is published to GitHub Pages by `.github/workflows/pages.yml`. Browsers can't reach YouTube Music directly, so the web app talks to a small stateless Supabase Edge Function in `supabase/functions/overridemusic`. Deploy it with:
 
 ```sh
 npx supabase functions deploy overridemusic --project-ref czvuyxdbbzradtpfhojr --no-verify-jwt
+```
+
+Sign-in uses Google's sign-in for TVs and needs your own Google OAuth client of type **TVs and Limited Input devices** with the YouTube Data API v3 enabled. Store it on the server once:
+
+```sh
+npx supabase secrets set GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=... --project-ref czvuyxdbbzradtpfhojr
 ```
 
 ## Development
