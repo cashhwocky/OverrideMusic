@@ -463,16 +463,21 @@ async function gapiAll(tok: string, path: string, maxPages = 10) {
   return items;
 }
 /** Playlist items as tracks; [entry] is the playlist item id (needed to remove or move it). */
-async function gapiTracks(tok: string, playlistId: string, maxPages = 10) {
+async function gapiTracks(tok: string, playlistId: string, maxPages = 10, musicOnly = false) {
   const items = (await gapiAll(tok, `playlistItems?part=snippet,contentDetails&playlistId=${encodeURIComponent(playlistId)}`, maxPages))
     .filter((x) => x.snippet?.resourceId?.videoId && x.snippet?.title !== "Deleted video" && x.snippet?.title !== "Private video");
   const durs = new Map<string, number>();
+  const music = new Set<string>();
   for (let i = 0; i < items.length; i += 50) {
     const ids = items.slice(i, i + 50).map((x) => x.snippet.resourceId.videoId).join(",");
-    const v = await gapi(tok, `videos?part=contentDetails&id=${ids}`).catch(() => ({ items: [] }));
-    for (const x of v.items ?? []) durs.set(x.id, isoDur(x.contentDetails?.duration));
+    const v = await gapi(tok, `videos?part=contentDetails,snippet&id=${ids}`).catch(() => ({ items: [] }));
+    for (const x of v.items ?? []) {
+      durs.set(x.id, isoDur(x.contentDetails?.duration));
+      // Music category, or an auto-generated "Artist - Topic" song.
+      if (x.snippet?.categoryId === "10" || / - Topic$/.test(x.snippet?.channelTitle ?? "")) music.add(x.id);
+    }
   }
-  return items.map((x) => {
+  return items.filter((x) => !musicOnly || music.has(x.snippet.resourceId.videoId)).map((x) => {
     const vid = x.snippet.resourceId.videoId;
     return { kind: "track", src: "yt", id: `yt_${vid}`, vid, title: x.snippet.title, artist: cleanArtist(x.snippet.videoOwnerChannelTitle), artistId: x.snippet.videoOwnerChannelId ?? "", album: "", duration: durs.get(vid) ?? 0, art: bestThumb(x.snippet.thumbnails), entry: x.id, pos: x.snippet.position };
   });
@@ -487,7 +492,7 @@ async function apiAccount(a: YtAuth, action: string, p: URLSearchParams, body: a
   switch (action) {
     case "me": return out({ name: a.name, photo: a.photo });
     case "home": return send(await yt(req, "home", p));
-    case "likes": return out({ tracks: await gapiTracks(tok, "LL", 20) });
+    case "likes": return out({ tracks: await gapiTracks(tok, "LL", 20, true) });
     case "library": {
       const [lists, subs] = await Promise.all([
         gapiAll(tok, "playlists?part=snippet,contentDetails&mine=true", 6).catch(() => []),
