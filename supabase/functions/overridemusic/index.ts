@@ -207,6 +207,10 @@ const PLAYER_CLIENTS = [
   },
 ];
 
+// Data-center IPs often get a "confirm you're human" page from www.youtube.com;
+// the API host that the phone apps use usually still answers.
+const PLAYER_HOSTS = ["https://youtubei.googleapis.com", "https://music.youtube.com", "https://www.youtube.com"];
+
 const audioCache = new Map<string, { url: string; ua: string; mime: string; len: number; until: number; label: string }>();
 
 /** Same ranking as the Android app: Best, Balanced (~128 kbps), Light (~64 kbps), Saver (lowest). */
@@ -230,15 +234,16 @@ async function ytAudio(videoId: string, quality = "Best") {
   if (hit && hit.until > Date.now()) return hit;
   if (!visitorData) await ytCall("browse", { browseId: "FEmusic_home" }).catch(() => {});
   const reasons: string[] = [];
-  for (const c of PLAYER_CLIENTS) {
+  for (const host of PLAYER_HOSTS) for (const c of PLAYER_CLIENTS) {
     try {
-      const r = await fetch(`https://www.youtube.com/youtubei/v1/player?prettyPrint=false`, {
+      const r = await fetch(`${host}/youtubei/v1/player?prettyPrint=false`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
           "user-agent": c.ua,
           "x-youtube-client-name": c.id,
           "x-youtube-client-version": c.version,
+          ...(host.includes("youtube.com") ? { origin: host, referer: `${host}/` } : {}),
           ...(visitorData ? { "x-goog-visitor-id": visitorData } : {}),
         },
         body: JSON.stringify({
@@ -248,7 +253,12 @@ async function ytAudio(videoId: string, quality = "Best") {
           context: { client: { clientName: c.name, clientVersion: c.version, hl: "en", gl: "US", ...c.extra, ...(visitorData ? { visitorData } : {}) } },
         }),
       });
-      const j = await r.json();
+      const raw = await r.text();
+      let j: any;
+      try { j = JSON.parse(raw); } catch {
+        const title = raw.match(/<title>([^<]*)/i)?.[1]?.trim();
+        throw new Error(`${new URL(host).host} sent a web page (${r.status}${title ? `: ${title}` : ""})`);
+      }
       const st = j?.playabilityStatus?.status;
       if (st !== "OK") throw new Error(j?.playabilityStatus?.reason ?? st ?? `HTTP ${r.status}`);
       const formats = (j.streamingData?.adaptiveFormats ?? []).filter((f: any) => f.url && String(f.mimeType).startsWith("audio/"));
@@ -423,6 +433,111 @@ async function fresh(a: YtAuth): Promise<[YtAuth, boolean]> {
   if (status !== 200) throw new HttpError(401, EXPIRED);
   return [{ ...a, access: j.access_token, expires: Date.now() + (j.expires_in ?? 3600) * 1000 }, true];
 }
+// ── Official YouTube Data API (used with Google sign-in; YouTube Music's own API rejects those tokens)
+async function gapi(tok: string, path: string, init: { method?: string; body?: unknown } = {}) {
+  const r = await fetch(`https://www.googleapis.com/youtube/v3/${path}`, {
+    method: init.method ?? "GET",
+    headers: { authorization: `Bearer ${tok}`, ...(init.body ? { "content-type": "application/json" } : {}) },
+    body: init.body ? JSON.stringify(init.body) : undefined,
+  });
+  if (r.status === 204) return {};
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) throw new HttpError(401, EXPIRED);
+  if (!r.ok) {
+    const why = j?.error?.errors?.[0]?.reason ?? j?.error?.message ?? `HTTP ${r.status}`;
+    throw new HttpError(502, why === "quotaExceeded" ? "YouTube's daily limit for this app is used up. It resets at midnight Pacific time." : `YouTube said: ${why}`);
+  }
+  return j;
+}
+const bestThumb = (t: any) => (t?.maxres ?? t?.standard ?? t?.high ?? t?.medium ?? t?.default)?.url ?? null;
+const isoDur = (s?: string) => { const m = s?.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/); return m ? (+(m[1] ?? 0)) * 3600 + (+(m[2] ?? 0)) * 60 + (+(m[3] ?? 0)) : 0; };
+const cleanArtist = (s?: string) => (s ?? "").replace(/ - Topic$/, "").replace(/VEVO$/, "");
+async function gapiAll(tok: string, path: string, maxPages = 10) {
+  let items: any[] = [], token = "";
+  for (let i = 0; i < maxPages; i++) {
+    const j = await gapi(tok, `${path}&maxResults=50${token ? `&pageToken=${token}` : ""}`);
+    items = items.concat(j.items ?? []);
+    if (!j.nextPageToken) break;
+    token = j.nextPageToken;
+  }
+  return items;
+}
+/** Playlist items as tracks; [entry] is the playlist item id (needed to remove or move it). */
+async function gapiTracks(tok: string, playlistId: string, maxPages = 10) {
+  const items = (await gapiAll(tok, `playlistItems?part=snippet,contentDetails&playlistId=${encodeURIComponent(playlistId)}`, maxPages))
+    .filter((x) => x.snippet?.resourceId?.videoId && x.snippet?.title !== "Deleted video" && x.snippet?.title !== "Private video");
+  const durs = new Map<string, number>();
+  for (let i = 0; i < items.length; i += 50) {
+    const ids = items.slice(i, i + 50).map((x) => x.snippet.resourceId.videoId).join(",");
+    const v = await gapi(tok, `videos?part=contentDetails&id=${ids}`).catch(() => ({ items: [] }));
+    for (const x of v.items ?? []) durs.set(x.id, isoDur(x.contentDetails?.duration));
+  }
+  return items.map((x) => {
+    const vid = x.snippet.resourceId.videoId;
+    return { kind: "track", src: "yt", id: `yt_${vid}`, vid, title: x.snippet.title, artist: cleanArtist(x.snippet.videoOwnerChannelTitle), artistId: x.snippet.videoOwnerChannelId ?? "", album: "", duration: durs.get(vid) ?? 0, art: bestThumb(x.snippet.thumbnails), entry: x.id, pos: x.snippet.position };
+  });
+}
+async function gapiMe(tok: string) {
+  const j = await gapi(tok, "channels?part=snippet&mine=true").catch(() => null);
+  const c = j?.items?.[0];
+  return { id: c?.id ?? "", name: c?.snippet?.title || "YouTube Music", photo: bestThumb(c?.snippet?.thumbnails) };
+}
+async function apiAccount(a: YtAuth, action: string, p: URLSearchParams, body: any, out: (d: unknown) => Response, send: (r: Response) => Response, req: Request): Promise<Response> {
+  const tok = a.access!;
+  switch (action) {
+    case "me": return out({ name: a.name, photo: a.photo });
+    case "home": return send(await yt(req, "home", p));
+    case "likes": return out({ tracks: await gapiTracks(tok, "LL", 20) });
+    case "library": {
+      const [lists, subs] = await Promise.all([
+        gapiAll(tok, "playlists?part=snippet,contentDetails&mine=true", 6).catch(() => []),
+        gapiAll(tok, "subscriptions?part=snippet&mine=true&order=alphabetical", 6).catch(() => []),
+      ]);
+      return out({
+        playlists: lists.map((x) => ({ kind: "playlist", src: "yt", id: x.id, title: x.snippet.title, sub: `${x.contentDetails?.itemCount ?? 0} songs`, art: bestThumb(x.snippet.thumbnails) })),
+        albums: [],
+        artists: subs.map((x) => ({ kind: "artist", src: "yt", id: x.snippet.resourceId.channelId, title: cleanArtist(x.snippet.title), sub: "Artist", art: bestThumb(x.snippet.thumbnails) })),
+      });
+    }
+    case "playlist": {
+      const id = String(p.get("id") ?? "").replace(/^VL/, "");
+      const [meta, me] = await Promise.all([gapi(tok, `playlists?part=snippet,contentDetails&id=${encodeURIComponent(id)}`), gapiMe(tok)]);
+      const pl = meta.items?.[0];
+      // Not one of yours (or an auto playlist): show YouTube Music's normal page.
+      if (!pl) return send(await yt(req, "playlist", p));
+      const tracks = await gapiTracks(tok, id, 10);
+      return out({ kind: "playlist", src: "yt", id, title: pl.snippet.title, sub: `${pl.snippet.channelTitle} · ${tracks.length} songs`, art: bestThumb(pl.snippet.thumbnails) ?? tracks[0]?.art ?? null, tracks, owned: !!me.id && pl.snippet.channelId === me.id });
+    }
+    case "like": {
+      if (body?.playlistId) throw new HttpError(400, "Saving other people's playlists isn't available with Google sign-in yet.");
+      await gapi(tok, `videos/rate?id=${encodeURIComponent(String(body?.videoId ?? ""))}&rating=${body?.on === false ? "none" : "like"}`, { method: "POST" });
+      return out({ ok: true });
+    }
+    case "create": {
+      const pl = await gapi(tok, "playlists?part=snippet,status", { method: "POST", body: { snippet: { title: String(body?.title ?? "New playlist").slice(0, 150) }, status: { privacyStatus: "private" } } });
+      for (const v of (body?.videoIds ?? []).slice(0, 50)) await gapi(tok, "playlistItems?part=snippet", { method: "POST", body: { snippet: { playlistId: pl.id, resourceId: { kind: "youtube#video", videoId: v } } } });
+      return out({ id: pl.id });
+    }
+    case "edit": {
+      const id = String(body?.playlistId ?? "").replace(/^VL/, "");
+      if (body?.add) await gapi(tok, "playlistItems?part=snippet", { method: "POST", body: { snippet: { playlistId: id, resourceId: { kind: "youtube#video", videoId: body.add } } } });
+      if (body?.remove) await gapi(tok, `playlistItems?id=${encodeURIComponent(body.remove.entry)}`, { method: "DELETE" });
+      if (body?.rename) await gapi(tok, "playlists?part=snippet", { method: "PUT", body: { id, snippet: { title: String(body.rename).slice(0, 150) } } });
+      if (body?.move) {
+        const list = await gapiTracks(tok, id, 10);
+        const from = list.findIndex((t) => t.entry === body.move.entry);
+        if (from < 0) throw new HttpError(404, "That song isn't in the playlist anymore.");
+        let to = body.move.before ? list.findIndex((t) => t.entry === body.move.before) : list.length;
+        if (to < 0) to = list.length;
+        if (to > from) to -= 1;
+        await gapi(tok, "playlistItems?part=snippet", { method: "PUT", body: { id: body.move.entry, snippet: { playlistId: id, resourceId: { kind: "youtube#video", videoId: list[from].vid }, position: to } } });
+      }
+      return out({ ok: true });
+    }
+  }
+  throw new HttpError(404, "Unknown account action");
+}
+
 const credOf = (a: YtAuth) => (a.access ? `Bearer ${a.access}` : a.cookie!);
 const SB = () => Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE = () => Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -495,8 +610,8 @@ async function account(req: Request, action: string, p: URLSearchParams, body: a
     if (!okState(state) || !code) return back(p.get("error") === "access_denied" ? "cancelled" : "failed");
     const { status, j } = await google("token", { client_id: clientId(), client_secret: clientSecret(), code, redirect_uri: redirect, grant_type: "authorization_code" });
     if (status !== 200) return back("failed");
-    const me = await profile(`Bearer ${j.access_token}`);
-    const a: YtAuth = { access: j.access_token, refresh: j.refresh_token, expires: Date.now() + (j.expires_in ?? 3600) * 1000, ...me };
+    const { name, photo } = await gapiMe(j.access_token);
+    const a: YtAuth = { access: j.access_token, refresh: j.refresh_token, expires: Date.now() + (j.expires_in ?? 3600) * 1000, name, photo };
     await store("POST", "bucket", JSON.stringify({ id: BUCKET, name: BUCKET, public: false })).catch(() => null);
     const r = await store("POST", `object/${BUCKET}/s-${state}.json`, JSON.stringify({ at: Date.now(), s: await seal(a) }));
     return back(r.ok ? "ok" : "failed");
@@ -528,8 +643,8 @@ async function account(req: Request, action: string, p: URLSearchParams, body: a
       if (j.error === "authorization_pending" || j.error === "slow_down") return json({ pending: true });
       throw new HttpError(400, j.error === "access_denied" ? "Sign-in was cancelled." : j.error_description ?? j.error ?? "Sign-in failed");
     }
-    const me = await profile(`Bearer ${j.access_token}`);
-    const a: YtAuth = { access: j.access_token, refresh: j.refresh_token, expires: Date.now() + (j.expires_in ?? 3600) * 1000, ...me };
+    const me = await gapiMe(j.access_token);
+    const a: YtAuth = { access: j.access_token, refresh: j.refresh_token, expires: Date.now() + (j.expires_in ?? 3600) * 1000, name: me.name, photo: me.photo };
     return json({ ok: true, ...me }, 200, { "x-yt-auth": await seal(a) });
   }
   // Android app: "Link web app" sends its session and gets a short code.
@@ -567,6 +682,7 @@ async function account(req: Request, action: string, p: URLSearchParams, body: a
     const h = new Headers(res.headers); h.set("x-yt-auth", sealed);
     return new Response(res.body, { status: res.status, headers: h });
   };
+  if (a.access) return await apiAccount(a, action, p, body, out, send, req);
   switch (action) {
     case "me": return out({ name: a.name, photo: a.photo });
     case "home": case "playlist": return send(await yt(req, action, p, tok));
