@@ -307,7 +307,7 @@ const glyph = (icon, act, { size = 24, cls = "", label = "", data = "" } = {}) =
   `<button class="g ${cls}" data-act="${act}" ${data} aria-label="${esc(label)}">${ic(icon, size)}</button>`;
 const action = (text, act, { icon = "", cls = "", data = "" } = {}) =>
   `<button class="act ${cls}" data-act="${act}" ${data}>${icon ? ic(icon, 23) : ""}${esc(text)}</button>`;
-const likes = () => (signedIn() ? S.ytLikes : likes());
+const likes = () => (signedIn() ? S.ytLikes : S.likes);
 const liked = (t) => !!t && likes().some((x) => x.vid === t.vid);
 const subOf = (o) => (isTrack(o) ? o.artist : o.sub) || ({ playlist: "Playlist", album: "Album", artist: "Artist", local: "Playlist" }[o.kind] ?? "YouTube Music");
 function row(o, i, list, { suffix = null, act = null, data = "" } = {}) {
