@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>OverrideMusic · An independent player for YouTube Music</title>
+  <meta name="description" content="OverrideMusic is an independent player for YouTube Music, for Android and as an iPhone web app that keeps playing with the screen off.">
+  <meta name="theme-color" content="#111017">
+  <meta property="og:title" content="OverrideMusic">
+  <meta property="og:description" content="Your music. In motion. Android app and iPhone web app.">
+  <meta property="og:image" content="img/home.jpg">
+  <link rel="icon" type="image/png" href="app/icons/favicon.png">
+  <link rel="apple-touch-icon" href="app/icons/apple-touch-icon.png">
+  <link rel="preload" href="app/fonts/Outfit.ttf" as="font" type="font/ttf" crossorigin>
+  <style>
+    @font-face { font-family: Outfit; src: url("app/fonts/Outfit.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+    :root { --ink: #111017; --s1: #1c1927; --s2: #2c293c; --soft: #bdb5ce; --white: #eeeaf8; --accent: #d3b6ff; color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--ink); color: var(--white); font: 500 17px/1.45 Outfit, system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+    a { color: inherit; text-decoration: none; }
+    .glow { position: absolute; inset: 0 0 auto; height: 1000px; pointer-events: none; z-index: -1;
+      background: radial-gradient(circle at 78% 8%, rgba(211,182,255,.30), rgba(211,182,255,.08) 38%, transparent 70%), radial-gradient(circle at 15% 30%, rgba(116,81,255,.22), transparent 55%); }
+    header { max-width: 1100px; margin: 0 auto; padding: 18px 20px; display: flex; align-items: center; gap: 12px; }
+    .brand { display: flex; align-items: center; flex: 1; font: 700 22px Outfit, system-ui, sans-serif; }
+    .brand span { font-weight: 400; color: var(--soft); }
+    .brand svg { width: 40px; height: 40px; }
+    nav a.l { padding: 8px 12px; color: var(--soft); font: 500 15px Outfit, system-ui, sans-serif; }
+    .act { display: inline-flex; align-items: center; gap: 9px; min-height: 54px; padding: 12px 22px; border-radius: 999px; background: var(--accent); color: var(--ink); font: 600 17px Outfit, system-ui, sans-serif; transition: transform .25s cubic-bezier(.34,1.4,.64,1); }
+    .act.sec { background: var(--s2); color: var(--white); }
+    .act.small { min-height: 44px; padding: 8px 18px; font-size: 15px; }
+    .act:active { transform: scale(.96); }
+    .hero { max-width: 1100px; margin: 0 auto; padding: 50px 20px 30px; display: grid; grid-template-columns: 1.1fr 1fr; gap: 40px; align-items: center; }
+    h1 { margin: 0; font: 700 clamp(48px, 7.5vw, 84px)/1.02 Outfit, system-ui, sans-serif; letter-spacing: -.03em; }
+    h1 i { display: block; font-style: normal; color: var(--accent); }
+    .hero p { color: var(--soft); font-size: 19px; max-width: 520px; margin: 22px 0 30px; }
+    .cta { display: flex; flex-wrap: wrap; gap: 12px; }
+    .note { margin-top: 16px; color: var(--soft); font-size: 14px; }
+    .phones { position: relative; height: 640px; }
+    .phone { position: absolute; width: 280px; border-radius: 42px; padding: 9px; background: linear-gradient(160deg, #3a3546, #0d0c12); box-shadow: 0 40px 80px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.15); }
+    .phone img { width: 100%; display: block; border-radius: 34px; }
+    .phone.a { left: 0; top: 50px; transform: rotate(-6deg); animation: float 7s ease-in-out infinite; }
+    .phone.b { right: 0; top: 0; transform: rotate(5deg); animation: float 7s ease-in-out -3.5s infinite; }
+    @keyframes float { 50% { translate: 0 -14px; } }
+    section { max-width: 1100px; margin: 0 auto; padding: 50px 20px; }
+    h2 { margin: 0 0 10px; font: 700 clamp(34px, 5vw, 50px)/1.05 Outfit, system-ui, sans-serif; letter-spacing: -.03em; }
+    h2 i { font-style: normal; color: var(--accent); }
+    .lead { color: var(--soft); margin: 0 0 30px; max-width: 640px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .f { border-radius: 26px; padding: 24px; background: var(--s1); border: 1px solid rgba(238,234,248,.06); transition: transform .35s cubic-bezier(.34,1.4,.64,1); }
+    .f:hover { transform: translateY(-4px); }
+    .f i { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--s2); color: var(--accent); margin-bottom: 14px; }
+    .f b { display: block; font: 700 20px Outfit, system-ui, sans-serif; margin-bottom: 4px; }
+    .f span { color: var(--soft); font-size: 15.5px; }
+    .shots { display: flex; gap: 18px; overflow-x: auto; padding: 10px 4px 24px; scroll-snap-type: x mandatory; scrollbar-width: none; }
+    .shots::-webkit-scrollbar { display: none; }
+    .shots figure { margin: 0; flex: none; width: 250px; scroll-snap-align: start; }
+    .shots img { width: 100%; border-radius: 30px; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+    .shots figcaption { text-align: center; color: var(--soft); font-size: 14px; margin-top: 12px; }
+    .get { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .card { border-radius: 30px; padding: 28px; background: linear-gradient(135deg, #2a2340, var(--s1)); border: 1px solid rgba(238,234,248,.1); }
+    .card h3 { margin: 0 0 6px; font: 700 26px Outfit, system-ui, sans-serif; }
+    .card p { color: var(--soft); margin: 0 0 16px; font-size: 16px; }
+    .card ol { margin: 0 0 22px; padding-left: 20px; font-size: 16px; }
+    .card ol li { margin: 5px 0; }
+    footer { text-align: center; color: var(--soft); font-size: 14px; padding: 40px 20px 60px; }
+    footer b { color: var(--white); }
+    .rise { opacity: 0; transform: translateY(24px); transition: opacity .7s, transform .7s cubic-bezier(.22,1,.36,1); }
+    .rise.in { opacity: 1; transform: none; }
+    @media (max-width: 860px) {
+      .hero { grid-template-columns: 1fr; padding-top: 24px; }
+      .phones { height: 500px; max-width: 420px; width: 100%; margin: 0 auto; }
+      .phone { width: 215px; border-radius: 34px; } .phone img { border-radius: 26px; }
+      .grid, .get { grid-template-columns: 1fr; }
+      nav a.l { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .rise { opacity: 1; transform: none; } }
+  </style>
+</head>
+<body>
+  <div class="glow"></div>
+  <header>
+    <div class="brand"><svg viewBox="0 0 108 108"><defs><linearGradient id="g" x1="28" y1="30" x2="73" y2="80" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFE1FC"/><stop offset=".5" stop-color="#BC9AFF"/><stop offset="1" stop-color="#7451FF"/></linearGradient></defs><path fill="url(#g)" d="M42,32 C37,32 34.8,35 33.1,40 L24,65 Q21.9,72 28.8,72 Q34,72 36.3,65 L46.2,39 Q48.6,32 42,32 Z M58.7,26 Q53.8,26 51.5,32 L35.5,75 Q33.1,82 40.5,82 Q45.7,82 47.7,76 L63.7,33 Q66.3,26 58.7,26 Z M72.4,36 Q67,33 64.5,40 L52.7,71 Q50.4,78 57.6,75 L85.7,58 Q91.8,54 86,49 Z"/></svg>Override<span>Music</span></div>
+    <nav><a class="l" href="#features">Features</a><a class="l" href="#get">Get it</a></nav>
+    <a class="act small" href="app/">Open web app</a>
+  </header>
+
+  <div class="hero">
+    <div>
+      <h1 class="rise">Your music.<i>In motion.</i></h1>
+      <p class="rise">An independent player for YouTube Music. Search everything, spin a fresh mix every day and keep listening with the screen off. On Android, and on iPhone as a web app.</p>
+      <div class="cta rise">
+        <a class="act" href="app/"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.6v12.8a1.2 1.2 0 0 0 1.8 1l10-6.4a1.2 1.2 0 0 0 0-2l-10-6.4A1.2 1.2 0 0 0 8 5.6z"/></svg>Open web app</a>
+        <a class="act sec" href="https://github.com/cashhwocky/OverrideMusic/releases/latest"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Android app</a>
+      </div>
+      <div class="note rise">Free and open source. No account, no ads, no tracking.</div>
+    </div>
+    <div class="phones">
+      <div class="phone a"><img src="img/home.jpg" alt="OverrideMusic home with Daily spin"></div>
+      <div class="phone b"><img src="img/vinyl.jpg" alt="OverrideMusic player on vinyl"></div>
+    </div>
+  </div>
+
+  <section id="features">
+    <h2 class="rise">Made to <i>feel good.</i></h2>
+    <p class="lead rise">Pick one of six accents and the whole app follows, from the record label to the waveform.</p>
+    <div class="grid">
+      <div class="f rise"><i><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.6"/></svg></i><b>Daily spin</b><span>A fresh mix every day from your likes, recent plays and discoveries. Pick the source and the length.</span></div>
+      <div class="f rise"><i><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg></i><b>On vinyl</b><span>Tap the cover and it slides out of its sleeve onto a spinning record. Seek on the song's own waveform.</span></div>
+      <div class="f rise"><i><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></i><b>All of YouTube Music</b><span>Songs, artists, albums, playlists and videos. Videos play as audio.</span></div>
+      <div class="f rise"><i><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12.3 2.1a.8.8 0 0 1 .8 1.2 7.5 7.5 0 0 0 9.5 10.4.8.8 0 0 1 1 1.1A10.5 10.5 0 1 1 12.3 2.1z"/></svg></i><b>Screen off, still playing</b><span>Lock screen and headphone controls, plus a sleep timer that can stop at the end of a song.</span></div>
+      <div class="f rise"><i><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></i><b>Tap plus to keep it</b><span>Plus saves to Liked songs. Tap the check again to add it to a playlist.</span></div>
+      <div class="f rise"><i><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></i><b>Your sound</b><span>Choose audio quality from Best to Data saver, change speed, and read lyrics as they play.</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="rise">Every screen.</h2>
+    <div class="shots rise">
+      <figure><img src="img/setup.jpg" alt="" loading="lazy"><figcaption>First launch</figcaption></figure>
+      <figure><img src="img/home.jpg" alt="" loading="lazy"><figcaption>Home</figcaption></figure>
+      <figure><img src="img/player.jpg" alt="" loading="lazy"><figcaption>Player</figcaption></figure>
+      <figure><img src="img/vinyl.jpg" alt="" loading="lazy"><figcaption>On vinyl</figcaption></figure>
+      <figure><img src="img/search.jpg" alt="" loading="lazy"><figcaption>Search</figcaption></figure>
+      <figure><img src="img/lyrics.jpg" alt="" loading="lazy"><figcaption>Lyrics</figcaption></figure>
+    </div>
+  </section>
+
+  <section id="get">
+    <h2 class="rise">Get <i>it.</i></h2>
+    <div class="get">
+      <div class="card rise">
+        <h3>iPhone and iPad</h3>
+        <p>Add the web app to your Home Screen. It opens full screen and keeps playing with the screen locked.</p>
+        <ol><li>Open this page in <b>Safari</b>.</li><li>Tap <b>Share</b>, then <b>Add to Home Screen</b>.</li><li>Open Override from your Home Screen.</li></ol>
+        <a class="act small" href="app/">Open web app</a>
+      </div>
+      <div class="card rise">
+        <h3>Android</h3>
+        <p>The full app, with YouTube Music sign-in, synced likes and editable playlists.</p>
+        <ol><li>Download the latest APK.</li><li>Open it and allow installs from your browser if asked.</li></ol>
+        <a class="act small sec" href="https://github.com/cashhwocky/OverrideMusic/releases/latest">Download for Android</a>
+      </div>
+    </div>
+  </section>
+
+  <footer>Made entirely by ChatGPT 6.3 Astra Max · Maintained by <b>@cashhwocky</b> · <a href="https://github.com/cashhwocky/OverrideMusic"><b>GitHub</b></a><br>Unofficial client. YouTube and YouTube Music are trademarks of their respective owners.</footer>
+
+  <script>
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: .12 });
+    document.querySelectorAll(".rise").forEach((el, i) => { el.style.transitionDelay = `${(i % 6) * 70}ms`; io.observe(el); });
+  </script>
+</body>
+</html>

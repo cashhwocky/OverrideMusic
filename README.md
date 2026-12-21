@@ -2,7 +2,7 @@
 
 An independent Android player for YouTube Music. Built in Kotlin with Jetpack Compose and Media3. Android 8.0 or newer.
 
-[Get the latest APK](https://github.com/cashhwocky/OverrideMusic/releases/latest)
+[Get the latest APK](https://github.com/cashhwocky/OverrideMusic/releases/latest) · [Website](https://cashhwocky.github.io/OverrideMusic/) · [Web app for iPhone](https://cashhwocky.github.io/OverrideMusic/app/)
 
 ## New in 1.2.1
 
@@ -50,6 +50,16 @@ Choose one of six accents during setup. Start in guest mode or connect YouTube M
 Sign-in opens Google in a dedicated WebView. Session cookies remain in the app's WebView store. The app uses them for authenticated requests to YouTube Music. Searches, artwork and streaming requests go to the music providers. There is no OverrideMusic backend or telemetry. Guest likes and recent activity are stored locally. Guest likes are kept separate from account likes. Signing out stops playback, clears the session and removes local recent activity.
 
 This is an unofficial client. Google can decline WebView sign-in. Service changes, region, network and track availability can affect features. Playback normally uses public streams. If YouTube requests sign-in, the app can request playback with your connected YouTube Music account. Availability and quality depend on the service.
+
+## Web app
+
+OverrideMusic also runs as a web app, made for iPhone: open the [web app](https://cashhwocky.github.io/OverrideMusic/app/) in Safari, tap Share, then Add to Home Screen. It keeps playing with the screen locked and shows lock screen controls. It has the same setup, accents, Daily spin, vinyl player, queue, lyrics and sleep timer as the Android app. It listens as a guest: likes, playlists and history stay in the browser.
+
+The site lives in `web/` and is published to GitHub Pages by `.github/workflows/pages.yml`. Browsers can't reach YouTube Music directly, so the web app talks to a small stateless Supabase Edge Function in `supabase/functions/overridemusic`. Deploy it with:
+
+```sh
+npx supabase functions deploy overridemusic --project-ref czvuyxdbbzradtpfhojr --no-verify-jwt
+```
 
 ## Development
 

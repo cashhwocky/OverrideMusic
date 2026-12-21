@@ -1,0 +1,4 @@
+project_id = "OverrideMusic"
+
+[functions.overridemusic]
+verify_jwt = false

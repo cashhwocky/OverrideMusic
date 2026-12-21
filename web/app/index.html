@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>OverrideMusic</title>
+  <meta name="description" content="OverrideMusic on the web: an independent player for YouTube Music that keeps playing with the screen off.">
+  <meta name="theme-color" content="#111017">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Override">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/favicon.png">
+  <link rel="preload" href="fonts/Outfit.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="app.css?v=__BUILD__">
+</head>
+<body>
+  <div id="ambient" aria-hidden="true"></div>
+  <main id="view"></main>
+  <div id="bar"><div id="mini" class="hidden"></div><nav id="tabs" aria-label="Tabs"></nav></div>
+  <section id="player" aria-hidden="true"></section>
+  <section id="sheet" aria-hidden="true"><div class="scrim"></div><div class="panel"></div></section>
+  <section id="setup" class="hidden"></section>
+  <div id="snack" role="status"></div>
+  <audio id="audio" playsinline webkit-playsinline preload="auto"></audio>
+  <script src="config.js?v=__BUILD__"></script>
+  <script src="app.js?v=__BUILD__"></script>
+</body>
+</html>

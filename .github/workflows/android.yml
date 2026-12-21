@@ -2,6 +2,8 @@ name: Android
 on:
   push:
     branches: [main]
+    # The website, web app and its server don't need an Android build.
+    paths-ignore: ['web/**', 'supabase/**', '.github/workflows/pages.yml']
   pull_request:
   workflow_dispatch:
 permissions:
