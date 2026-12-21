@@ -12,7 +12,7 @@ import java.net.UnknownHostException
 import java.net.SocketTimeoutException
 
 enum class Tab(val label: String) { Home("Home"), Search("Search"), Library("Library") }
-enum class Panel { Quality, Speed, Mixes, Timer, Options, Playlists, Queue, Lyrics, AddSong, NewList, Rename, Remove, SignOut }
+enum class Panel { Quality, Speed, Mixes, Timer, Options, Playlists, Queue, Lyrics, AddSong, NewList, Rename, Remove, SignOut, LinkWeb }
 data class Overlay(val type: Panel, val song: Item? = null, val row: Int = -1)
 
 class Music(app: Application) : AndroidViewModel(app) {

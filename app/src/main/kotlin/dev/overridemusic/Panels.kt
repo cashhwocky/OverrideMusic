@@ -26,6 +26,7 @@ fun Panels(p: Overlay) {
     val login = LocalLogin.current
     val context = LocalContext.current
     val dismiss: () -> Unit = { m.panel = null }
+    if (p.type==Panel.LinkWeb) { LinkWebDialog(dismiss); return }
     val isName = p.type==Panel.NewList || p.type==Panel.Rename
     if (isName || p.type==Panel.Remove || p.type==Panel.SignOut) {
         val title = when(p.type) {
@@ -246,4 +247,52 @@ private fun Lyrics(song: Item) {
             item { Label(words!!.str("source"),14,400,Soft,lines=4) }
         }
     }
+}
+
+
+private const val WEB_SERVER = "https://czvuyxdbbzradtpfhojr.supabase.co/functions/v1/overridemusic"
+
+/** Shows a short code that signs the web app (iPhone) in with this app's YouTube Music session. */
+@Composable
+private fun LinkWebDialog(dismiss: () -> Unit) {
+    var code by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var tries by remember { mutableIntStateOf(0) }
+    LaunchedEffect(tries) {
+        code = null; error = null
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val cookies = WebSession.cookies() ?: error("Sign in to YouTube Music first.")
+                val conn = java.net.URL("$WEB_SERVER/account/link-create").openConnection() as java.net.HttpURLConnection
+                try {
+                    conn.connectTimeout = 15_000; conn.readTimeout = 20_000
+                    conn.requestMethod = "POST"; conn.doOutput = true
+                    conn.setRequestProperty("Content-Type", "application/json")
+                    conn.outputStream.use { it.write(org.json.JSONObject().put("cookie", cookies).toString().toByteArray()) }
+                    val ok = conn.responseCode in 200..299
+                    val text = (if (ok) conn.inputStream else conn.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+                    val j = runCatching { org.json.JSONObject(text) }.getOrNull()
+                    if (!ok) error(j?.optString("error")?.ifEmpty { null } ?: "The web server didn't answer (HTTP ${conn.responseCode}).")
+                    j?.optString("code")?.ifEmpty { null } ?: error("The web server didn't send a code.")
+                } finally { conn.disconnect() }
+            }
+        }
+        result.onSuccess { code = it }.onFailure { error = it.message ?: "Couldn't make a code. Check your internet." }
+    }
+    AlertDialog(onDismissRequest=dismiss, title={ Label("Link web app",24,700) }, text={
+        Column {
+            Label("Open OverrideMusic on your iPhone or computer, tap Sign in to YouTube Music and type this code.",16,400,Soft,lines=5)
+            Spacer(Modifier.height(20.dp))
+            when {
+                code != null -> Label(code!!,36,700,lines=1)
+                error != null -> Label(error!!,16,500,lines=5)
+                else -> CircularProgressIndicator(color=BrandMid)
+            }
+            if (code != null) {
+                Spacer(Modifier.height(12.dp))
+                Label("Works once, for 10 minutes. Only share it with your own devices.",14,400,Soft,lines=3)
+            }
+        }
+    }, confirmButton={ TextButton(onClick=dismiss) { Text("Done") } },
+       dismissButton={ TextButton(onClick={ tries++ }) { Text("New code") } })
 }

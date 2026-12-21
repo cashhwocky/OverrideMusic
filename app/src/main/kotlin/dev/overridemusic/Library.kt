@@ -222,7 +222,10 @@ fun Settings() {
                     else "Sign in to bring your YouTube Music library here.",16,400,Soft,lines=4)
                 Spacer(Modifier.height(18.dp))
                 if (m.signedIn) {
-                    Action("Sign out", Icons.AutoMirrored.Rounded.Logout,primary=false) { m.panel=Overlay(Panel.SignOut) }
+                    Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                        Action("Link web app", Icons.Rounded.Link) { m.panel=Overlay(Panel.LinkWeb) }
+                        Action("Sign out", Icons.AutoMirrored.Rounded.Logout,primary=false) { m.panel=Overlay(Panel.SignOut) }
+                    }
                 } else Action("Sign in to YouTube Music",click=login)
             }
         }

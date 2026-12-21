@@ -5,11 +5,11 @@
 //
 // Deploy:  npx supabase functions deploy overridemusic --no-verify-jwt --project-ref <ref>
 //
-// Sign-in uses Google's TV sign-in (enter a code at google.com/device). It needs
-// your own Google OAuth client ("TVs and Limited Input devices") stored as the
-// secrets GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET. Tokens stay on the user's
-// device: each request carries them in the x-yt-auth header, and a refreshed
-// token comes back in the same header.
+// Sign-in is linked from the Android app: Settings > Link web app shows a code,
+// the web app sends that code here and gets the same YouTube Music session.
+// The session is encrypted with a key only this function knows and kept on the
+// user's device (x-yt-auth header). A pending code lives for 10 minutes in a
+// private Storage bucket and is deleted as soon as it's used.
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -34,28 +34,49 @@ const WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KH
 const WEB_VERSION = "1.20241211.07.00";
 let visitorData: string | null = null;
 
-async function ytCall(endpoint: string, body: Record<string, unknown>, bearer?: string) {
+// A signed-in caller passes the YouTube Music cookies of their session.
+async function sapisidHash(cookie: string) {
+  const get = (k: string) => cookie.match(new RegExp(`(?:^|;\\s*)${k}=([^;]+)`))?.[1];
+  const main = get("SAPISID") ?? get("__Secure-3PAPISID");
+  if (!main) return null;
+  const ts = Math.floor(Date.now() / 1000);
+  const h = async (v: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-1", new TextEncoder().encode(`${ts} ${v} https://music.youtube.com`)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  let out = `SAPISIDHASH ${ts}_${await h(main)}`;
+  const p1 = get("__Secure-1PAPISID"), p3 = get("__Secure-3PAPISID");
+  if (p1) out += ` SAPISID1PHASH ${ts}_${await h(p1)}`;
+  if (p3) out += ` SAPISID3PHASH ${ts}_${await h(p3)}`;
+  return out;
+}
+function loggedOut(j: any) {
+  for (const sp of j?.responseContext?.serviceTrackingParams ?? []) for (const p of sp.params ?? []) if (p.key === "logged_in") return p.value === "0";
+  return false;
+}
+const EXPIRED = "Your YouTube Music sign-in expired. Link the web app again from the Android app.";
+async function ytCall(endpoint: string, body: Record<string, unknown>, cookie?: string) {
   const ctx = {
-    client: { clientName: "WEB_REMIX", clientVersion: WEB_VERSION, hl: "en", gl: "US", ...(visitorData && !bearer ? { visitorData } : {}) },
+    client: { clientName: "WEB_REMIX", clientVersion: WEB_VERSION, hl: "en", gl: "US", ...(visitorData && !cookie ? { visitorData } : {}) },
   };
+  const auth = cookie ? await sapisidHash(cookie) : null;
   const r = await fetch(`${YTM}/${endpoint}?prettyPrint=false`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
       "user-agent": WEB_UA,
       origin: "https://music.youtube.com",
+      "x-origin": "https://music.youtube.com",
       referer: "https://music.youtube.com/",
       "x-youtube-client-name": "67",
       "x-youtube-client-version": WEB_VERSION,
-      ...(visitorData && !bearer ? { "x-goog-visitor-id": visitorData } : {}),
-      ...(bearer ? { authorization: `Bearer ${bearer}`, "x-goog-request-time": String(Math.floor(Date.now() / 1000)) } : {}),
+      ...(visitorData && !cookie ? { "x-goog-visitor-id": visitorData } : {}),
+      ...(cookie ? { cookie, "x-goog-authuser": "0", ...(auth ? { authorization: auth } : {}) } : {}),
     },
     body: JSON.stringify({ context: ctx, ...body }),
   });
-  if (r.status === 401 && bearer) throw new HttpError(401, "Your YouTube Music sign-in expired. Sign in again in Settings.");
+  if (cookie && (r.status === 401 || r.status === 403)) throw new HttpError(401, EXPIRED);
   if (!r.ok) throw new HttpError(502, `YouTube Music HTTP ${r.status}`);
   const j = await r.json();
-  if (!visitorData && j?.responseContext?.visitorData) visitorData = j.responseContext.visitorData;
+  if (cookie && loggedOut(j)) throw new HttpError(401, EXPIRED);
+  if (!visitorData && !cookie && j?.responseContext?.visitorData) visitorData = j.responseContext.visitorData;
   return j;
 }
 
@@ -375,38 +396,49 @@ async function yt(req: Request, action: string, p: URLSearchParams, tok?: string
 }
 
 
-// ═══════════════════════════════ Account (Google TV sign-in) ═══════════════════════════════
+// ═══════════════════════════════ Account (linked from the Android app) ═══════════════════════════════
 
-const SCOPE = "https://www.googleapis.com/auth/youtube";
-type YtAuth = { access: string; refresh?: string; expires?: number; name?: string; photo?: string | null };
-const clientId = () => Deno.env.get("GOOGLE_CLIENT_ID") ?? "";
-const clientSecret = () => Deno.env.get("GOOGLE_CLIENT_SECRET") ?? "";
-const pack = (a: YtAuth) => btoa(JSON.stringify(a));
-function readAuth(req: Request): YtAuth | null {
+type YtAuth = { cookie: string; name?: string; photo?: string | null };
+const SB = () => Deno.env.get("SUPABASE_URL") ?? "";
+const SERVICE = () => Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const BUCKET = "overridemusic-link";
+let keyP: Promise<CryptoKey> | null = null;
+const key = () => (keyP ??= crypto.subtle.digest("SHA-256", new TextEncoder().encode(`overridemusic-web|${SERVICE()}`))
+  .then((raw) => crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"])));
+const b64 = (u: Uint8Array) => btoa(Array.from(u, (c) => String.fromCharCode(c)).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+async function seal(data: unknown) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await key(), new TextEncoder().encode(JSON.stringify(data))));
+  return `${b64(iv)}.${b64(ct)}`;
+}
+async function unseal(s: string): Promise<any> {
+  try {
+    const [iv, ct] = s.split(".").map(unb64);
+    return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv }, await key(), ct)));
+  } catch { return null; }
+}
+async function readAuth(req: Request): Promise<YtAuth | null> {
   const h = req.headers.get("x-yt-auth");
-  if (!h) return null;
-  try { return JSON.parse(atob(h)); } catch { return null; }
+  const a = h ? await unseal(h) : null;
+  return a?.cookie ? a : null;
 }
-async function google(path: string, params: Record<string, string>) {
-  const r = await fetch(`https://oauth2.googleapis.com/${path}`, {
-    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(params),
+function store(method: string, path: string, body?: string) {
+  return fetch(`${SB()}/storage/v1/${path}`, {
+    method, body,
+    headers: { authorization: `Bearer ${SERVICE()}`, apikey: SERVICE(), ...(body ? { "content-type": "application/json" } : {}), ...(method === "POST" ? { "x-upsert": "true" } : {}) },
   });
-  let j: any = {};
-  try { j = await r.json(); } catch { /* */ }
-  return { status: r.status, j };
 }
-async function fresh(a: YtAuth): Promise<[YtAuth, boolean]> {
-  if (a.expires && Date.now() < a.expires - 60_000) return [a, false];
-  if (!a.refresh) return [a, false];
-  const { status, j } = await google("token", { client_id: clientId(), client_secret: clientSecret(), refresh_token: a.refresh, grant_type: "refresh_token" });
-  if (status !== 200) throw new HttpError(401, "Your YouTube Music sign-in expired. Sign in again in Settings.");
-  return [{ ...a, access: j.access_token, expires: Date.now() + (j.expires_in ?? 3600) * 1000 }, true];
-}
-async function profile(tok: string) {
-  const r = await ytCall("account/account_menu", {}, tok).catch(() => null);
+async function profile(cookie: string) {
+  const r = await ytCall("account/account_menu", {}, cookie).catch(() => null);
   const h = first(r, "activeAccountHeaderRenderer");
   return { name: text(h?.accountName) || "YouTube Music", photo: thumb(h?.accountPhoto) };
 }
+// No 0/O/1/I so the code is easy to read off a phone.
+const ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => ABC[b % ABC.length]).join("");
+const clean = (c: unknown) => String(c ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+
 async function pages(tok: string, browseId: string, pick: (r: any) => any[], max = 6) {
   let r = await ytCall("browse", { browseId }, tok);
   let out = pick(r);
@@ -420,35 +452,35 @@ async function pages(tok: string, browseId: string, pick: (r: any) => any[], max
   return out;
 }
 async function account(req: Request, action: string, p: URLSearchParams, body: any): Promise<Response> {
-  if (action === "login-start") {
-    if (!clientId()) throw new HttpError(503, "Sign-in isn't set up on the server yet (missing GOOGLE_CLIENT_ID).");
-    const { status, j } = await google("device/code", { client_id: clientId(), scope: SCOPE });
-    if (status !== 200) throw new HttpError(502, j.error_description ?? j.error ?? `Google HTTP ${status}`);
-    return json({ deviceCode: j.device_code, userCode: j.user_code, url: j.verification_url ?? "https://www.google.com/device", interval: j.interval ?? 5, expiresIn: j.expires_in ?? 1800 });
+  // Android app: "Link web app" sends its session and gets a short code.
+  if (action === "link-create") {
+    const cookie = String(body?.cookie ?? "");
+    if (!/SAPISID=/.test(cookie)) throw new HttpError(400, "Sign in to YouTube Music in the app first.");
+    if (!SERVICE()) throw new HttpError(503, "The server can't store link codes.");
+    await store("POST", "bucket", JSON.stringify({ id: BUCKET, name: BUCKET, public: false })).catch(() => null);
+    const code = newCode();
+    const r = await store("POST", `object/${BUCKET}/${code}.json`, JSON.stringify({ at: Date.now(), s: await seal({ cookie }) }));
+    if (!r.ok) throw new HttpError(502, `Couldn't save the link code (${r.status}).`);
+    return json({ code: `${code.slice(0, 4)}-${code.slice(4)}`, expiresIn: 600 });
   }
-  if (action === "login-poll") {
-    const { status, j } = await google("token", {
-      client_id: clientId(), client_secret: clientSecret(), device_code: String(body?.deviceCode ?? ""),
-      grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-    });
-    if (status !== 200) {
-      if (j.error === "authorization_pending" || j.error === "slow_down") return json({ pending: true });
-      throw new HttpError(400, j.error === "access_denied" ? "Sign-in was cancelled." : j.error_description ?? j.error ?? "Sign-in failed");
-    }
-    const me = await profile(j.access_token);
-    const a: YtAuth = { access: j.access_token, refresh: j.refresh_token, expires: Date.now() + (j.expires_in ?? 3600) * 1000, ...me };
-    return json({ ok: true, name: me.name, photo: me.photo }, 200, { "x-yt-auth": pack(a) });
+  // Web app: trade the code for the session.
+  if (action === "link-claim") {
+    const code = clean(body?.code);
+    if (code.length !== 8) throw new HttpError(400, "Enter the 8-character code from the Android app.");
+    const r = await store("GET", `object/authenticated/${BUCKET}/${code}.json`);
+    if (!r.ok) throw new HttpError(404, "That code didn't work. Check it, or make a new one in the Android app.");
+    const d = await r.json().catch(() => null);
+    await store("DELETE", `object/${BUCKET}/${code}.json`).catch(() => null);
+    const a = d && Date.now() - d.at < 600_000 ? await unseal(d.s) : null;
+    if (!a?.cookie) throw new HttpError(410, "That code expired. Make a new one in the Android app.");
+    const me = await profile(a.cookie);
+    return json({ ok: true, ...me }, 200, { "x-yt-auth": await seal({ cookie: a.cookie, ...me }) });
   }
-  const saved = readAuth(req);
-  if (!saved?.access) throw new HttpError(401, "Sign in to YouTube Music first.");
-  const [a, changed] = await fresh(saved);
-  const tok = a.access;
-  const out = (data: unknown) => json(data, 200, changed ? { "x-yt-auth": pack(a) } : {});
-  const send = async (res: Response) => {
-    if (!changed) return res;
-    const h = new Headers(res.headers); h.set("x-yt-auth", pack(a));
-    return new Response(res.body, { status: res.status, headers: h });
-  };
+  const a = await readAuth(req);
+  if (!a) throw new HttpError(401, "Link the web app from the Android app first.");
+  const tok = a.cookie;
+  const out = (data: unknown) => json(data);
+  const send = (res: Response) => res;
   switch (action) {
     case "me": return out({ name: a.name, photo: a.photo });
     case "home": case "playlist": return send(await yt(req, action, p, tok));
@@ -508,7 +540,7 @@ Deno.serve(async (req) => {
   let body: any = null;
   if (req.method === "POST") { try { body = await req.json(); } catch { /* */ } }
   try {
-    if (!action) return json({ ok: true, app: "OverrideMusic web", version: 2, signIn: !!clientId() });
+    if (!action) return json({ ok: true, app: "OverrideMusic web", version: 3, link: true });
     if (action === "account") return await account(req, sub ?? "", url.searchParams, body);
     return await yt(req, action, url.searchParams);
   } catch (e) {
