@@ -142,7 +142,7 @@ async function api(path, cache = 0, body = null) {
   let data = {};
   try { data = await r.json(); } catch {}
   if (!r.ok) {
-    if (r.status === 401 && path.startsWith("account/") && S.yt && !path.startsWith("account/link")) { signOut(true); snack("Your YouTube Music sign-in expired. Link it again from the Android app."); }
+    if (r.status === 401 && path.startsWith("account/") && S.yt && !path.startsWith("account/link") && !path.startsWith("account/login")) { signOut(true); snack("Your YouTube Music sign-in expired. Sign in again in Settings."); }
     throw new Error(data.error || `YouTube Music didn't answer (${r.status}).`);
   }
   if (cache) mem.set(key, { data, until: Date.now() + cache * 1000 });
@@ -384,13 +384,45 @@ async function sync() {
   rerenderLib(); drawAll();
 }
 function rerenderLib() { if (["library", "l"].includes(route())) render(); }
-function signIn() {
-  openSheet(`${section("Sign in to YouTube Music")}<div id="login" style="padding:0 21px 10px">
+let pollT = 0;
+async function signIn() {
+  clearInterval(pollT);
+  openSheet(`${section("Sign in to YouTube Music")}<div id="login" style="padding:0 21px 10px">${loading()}</div>`);
+  try {
+    const d = await api("account/login-start", 0, {});
+    const box = $("#login"); if (!box) return;
+    box.innerHTML = `<p class="soft" style="margin:0 0 6px;font:400 16px/1.4 Outfit,system-ui">1. Tap <b style="color:var(--white)">Open Google</b> and sign in with your YouTube Music account.<br>2. Enter this code:</p>
+      <div style="font:700 38px Outfit,system-ui;letter-spacing:5px;text-align:center;margin:18px 0">${esc(d.userCode)}</div>
+      <div style="display:flex;gap:10px">${action("Open Google", "openurl", { icon: "link", cls: "grow", data: `data-url="${esc(d.url)}"` })}${action("Copy code", "copycode", { cls: "sec", data: `data-v="${esc(d.userCode)}"` })}</div>
+      <p class="soft" style="text-align:center;margin:16px 0 4px;font:400 14px Outfit,system-ui">Come back here when Google says you're done. If it says the app isn't verified, tap Advanced, then Continue.</p>
+      <button class="guest" data-act="linksheet">Have the Android app? Use a link code</button>`;
+    const until = Date.now() + (d.expiresIn || 1800) * 1000;
+    pollT = setInterval(async () => {
+      if (!sheet.classList.contains("open") || !$("#login") || Date.now() > until) { clearInterval(pollT); return; }
+      try {
+        const r = await api("account/login-poll", 0, { deviceCode: d.deviceCode });
+        if (r.ok) { clearInterval(pollT); signedInAs(r); }
+      } catch (e) { clearInterval(pollT); const b = $("#login"); if (b) b.innerHTML = notice("Sign-in didn't finish", e.message, "signin"); }
+    }, Math.max(5, d.interval || 5) * 1000);
+  } catch (e) {
+    const b = $("#login");
+    if (b) b.innerHTML = notice("Couldn't start sign-in", e.message, "signin") + `<button class="guest" data-act="linksheet">Have the Android app? Use a link code</button>`;
+  }
+}
+function signedInAs(r) {
+  S.ytName = r.name || "YouTube Music"; S.ytPhoto = r.photo || ""; save();
+  mem.clear(); Home.shelves = null;
+  closeSheet(); buzz(); snack(`Signed in as ${S.ytName}`);
+  if (!S.intro) finishSetup(); else render();
+  loadHome(true); sync();
+}
+function linkSheet() {
+  openSheet(`${section("Link from the Android app")}<div id="login" style="padding:0 21px 10px">
     <p class="soft" style="margin:0 0 14px;font:400 16px/1.4 Outfit,system-ui">On your Android phone, open <b style="color:var(--white)">OverrideMusic</b>, go to <b style="color:var(--white)">Settings</b> and tap <b style="color:var(--white)">Link web app</b>. Type the code it shows:</p>
     <input id="lcode" class="codein" maxlength="9" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="ABCD-2345" inputmode="text">
     <p id="lerr" class="soft" style="min-height:20px;margin:10px 2px;font:400 14px Outfit,system-ui"></p>
     <div style="display:flex;gap:10px">${action("Link", "linkclaim", { cls: "grow" })}</div>
-    <button class="guest" data-act="android" style="margin-top:8px">Don’t have the Android app?</button></div>`);
+    <button class="guest" data-act="signin" style="margin-top:8px">Sign in with Google instead</button></div>`);
   const inp = $("#lcode");
   inp.addEventListener("input", () => {
     const v = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
@@ -408,12 +440,7 @@ async function linkClaim() {
   if (code.length !== 8) { err.textContent = "The code has 8 letters and numbers."; return; }
   claiming = true; err.textContent = "Linking…";
   try {
-    const r = await api("account/link-claim", 0, { code });
-    S.ytName = r.name || "YouTube Music"; S.ytPhoto = r.photo || ""; save();
-    mem.clear(); Home.shelves = null;
-    closeSheet(); buzz(); snack(`Signed in as ${S.ytName}`);
-    if (!S.intro) finishSetup(); else render();
-    loadHome(true); sync();
+    signedInAs(await api("account/link-claim", 0, { code }));
   } catch (e) { if ($("#lerr")) $("#lerr").textContent = e.message; }
   claiming = false;
 }
@@ -570,7 +597,7 @@ function pageLibrary() {
   if (S.recent.length) o += menu("history", "Recently played", "go", { data: 'data-to="#/l/history"' });
   if (Acct.error) o += notice(Acct.error, "", "sync");
   if (!signedIn()) {
-    o += notice("Bring your playlists", "Link your account from the Android app to create and edit playlists, sync liked songs and see your saved albums.");
+    o += notice("Bring your playlists", "Sign in to create and edit playlists, sync liked songs and see your saved albums.");
     o += `<div style="padding:0 19px">${action("Sign in to YouTube Music", "signin", { cls: "grow", data: 'style="width:100%"' })}</div>`;
   }
   o += chips(["Playlists", "Albums", "Artists"], S.libMode, "libmode");
@@ -1195,7 +1222,7 @@ function showSetup() {
   setupEl.innerHTML = `<div class="glow"></div><div class="top">${brand()}<div class="dots">${[0, 1, 2].map((i) => `<i class="${i === stage ? "on" : ""}"></i>`).join("")}</div></div>
     <div class="pages" id="pages">${[0, 1, 2].map((i) => `<div class="pg"><div class="art-area">${i === 1 ? demoPlayer() : `<canvas data-scene="${i}"></canvas>`}</div><div class="words">
       <h1>${["Your music.", "Pick your", "Bring your"][i]}<i>${["In motion.", "color.", "library."][i]}</i></h1>
-      ${i === 1 ? swatches() : `<p>${i === 0 ? "Search YouTube Music, find a new favorite and keep listening with the screen off." : "Signed in on the Android app? Link it here to sync liked songs and edit your playlists. Guest likes stay on this device."}</p>`}
+      ${i === 1 ? swatches() : `<p>${i === 0 ? "Search YouTube Music, find a new favorite and keep listening with the screen off." : "Sign in to YouTube Music to sync liked songs and edit your playlists. Guest likes stay on this device."}</p>`}
     </div></div>`).join("")}</div>
     <div class="setup-btns">${stage > 0 ? glyph("back", "setupback", { cls: "s2 b54", label: "Back" }) : ""}${action(["Get started", "Continue", "Sign in to YouTube Music"][stage], stage < 2 ? "setupnext" : "signin", { icon: stage < 2 ? "arrow" : "", cls: "grow" })}</div>
     ${stage === 2 ? `<button class="guest" data-act="setupnext">Continue as guest</button>` : ""}`;
@@ -1374,6 +1401,7 @@ document.addEventListener("click", async (e) => {
     case "setupnext": if (stage < 2) { stage++; showSetup(); } else finishSetup(); break;
     case "signin": signIn(); break;
     case "linkclaim": linkClaim(); break;
+    case "linksheet": clearInterval(pollT); linkSheet(); break;
     case "signout": openSheet(`${section("Sign out?")}<p class="soft" style="margin:0 21px 18px;font:400 16px Outfit,system-ui">Playback will stop and this device’s recent history will be cleared.</p><div class="sheet-btns"><button data-act="closesheet">Cancel</button><button data-act="signout2">Sign out</button></div>`); break;
     case "signout2": closeSheet(); signOut(); snack("Signed out"); break;
     case "sync": mem.clear(); sync(); break;
