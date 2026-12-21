@@ -385,29 +385,33 @@ async function sync() {
 }
 function rerenderLib() { if (["library", "l"].includes(route())) render(); }
 let pollT = 0;
-async function signIn() {
+function signIn() {
+  // Opened right inside the tap so iPhone doesn't block it.
+  const state = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join("");
+  const w = window.open(`${SERVER()}/account/web-go?state=${state}`, "_blank");
   clearInterval(pollT);
-  openSheet(`${section("Sign in to YouTube Music")}<div id="login" style="padding:0 21px 10px">${loading()}</div>`);
-  try {
-    const d = await api("account/login-start", 0, {});
-    const box = $("#login"); if (!box) return;
-    box.innerHTML = `<p class="soft" style="margin:0 0 6px;font:400 16px/1.4 Outfit,system-ui">1. Tap <b style="color:var(--white)">Open Google</b> and sign in with your YouTube Music account.<br>2. Enter this code:</p>
-      <div style="font:700 38px Outfit,system-ui;letter-spacing:5px;text-align:center;margin:18px 0">${esc(d.userCode)}</div>
-      <div style="display:flex;gap:10px">${action("Open Google", "openurl", { icon: "link", cls: "grow", data: `data-url="${esc(d.url)}"` })}${action("Copy code", "copycode", { cls: "sec", data: `data-v="${esc(d.userCode)}"` })}</div>
-      <p class="soft" style="text-align:center;margin:16px 0 4px;font:400 14px Outfit,system-ui">Come back here when Google says you're done. If it says the app isn't verified, tap Advanced, then Continue.</p>
-      <button class="guest" data-act="linksheet">Have the Android app? Use a link code</button>`;
-    const until = Date.now() + (d.expiresIn || 1800) * 1000;
-    pollT = setInterval(async () => {
-      if (!sheet.classList.contains("open") || !$("#login") || Date.now() > until) { clearInterval(pollT); return; }
-      try {
-        const r = await api("account/login-poll", 0, { deviceCode: d.deviceCode });
-        if (r.ok) { clearInterval(pollT); signedInAs(r); }
-      } catch (e) { clearInterval(pollT); const b = $("#login"); if (b) b.innerHTML = notice("Sign-in didn't finish", e.message, "signin"); }
-    }, Math.max(5, d.interval || 5) * 1000);
-  } catch (e) {
-    const b = $("#login");
-    if (b) b.innerHTML = notice("Couldn't start sign-in", e.message, "signin") + `<button class="guest" data-act="linksheet">Have the Android app? Use a link code</button>`;
-  }
+  openSheet(`${section("Sign in to YouTube Music")}<div id="login" style="padding:0 21px 10px">
+    <p class="soft" style="margin:0 0 16px;font:400 16px/1.4 Outfit,system-ui">Pick your YouTube Music account on the Google page, then come back here. If Google says the app isn't verified, tap <b style="color:var(--white)">Advanced</b>, then <b style="color:var(--white)">Continue</b>.</p>
+    ${loading()}
+    ${w ? "" : `<div style="display:flex">${action("Open Google sign-in", "openurl", { cls: "grow", data: `data-url="${esc(`${SERVER()}/account/web-go?state=${state}`)}"` })}</div>`}
+    <button class="guest" data-act="linksheet" style="margin-top:8px">Have the Android app? Use a link code</button></div>`);
+  const until = Date.now() + 600_000;
+  let busy = false;
+  const check = async () => {
+    if (busy) return;
+    if (!sheet.classList.contains("open") || !$("#login") || Date.now() > until) { stop(); return; }
+    busy = true;
+    try {
+      const r = await api("account/web-poll", 0, { state });
+      if (r.ok) { stop(); signedInAs(r); }
+    } catch (e) { stop(); const b = $("#login"); if (b) b.innerHTML = notice("Sign-in didn't finish", e.message, "signin"); }
+    busy = false;
+  };
+  const onBack = () => { if (!document.hidden) check(); };
+  const stop = () => { clearInterval(pollT); document.removeEventListener("visibilitychange", onBack); window.removeEventListener("focus", onBack); };
+  pollT = setInterval(check, 2500);
+  document.addEventListener("visibilitychange", onBack);
+  window.addEventListener("focus", onBack);
 }
 function signedInAs(r) {
   S.ytName = r.name || "YouTube Music"; S.ytPhoto = r.photo || ""; save();

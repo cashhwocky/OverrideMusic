@@ -477,6 +477,41 @@ async function pages(tok: string, browseId: string, pick: (r: any) => any[], max
   return out;
 }
 async function account(req: Request, action: string, p: URLSearchParams, body: any): Promise<Response> {
+  // Normal Google sign-in: the app opens web-go, Google sends the user back to
+  // callback, and the app picks up the session with web-poll (same random state).
+  const redirect = `${SB()}/functions/v1/overridemusic/account/callback`;
+  const okState = (v: unknown) => /^[A-Za-z0-9_-]{24,64}$/.test(String(v ?? ""));
+  if (action === "web-go") {
+    const state = p.get("state");
+    if (!okState(state)) throw new HttpError(400, "Bad sign-in request.");
+    if (!clientId()) throw new HttpError(503, "Sign-in isn't set up on the server yet (missing GOOGLE_CLIENT_ID).");
+    const q = new URLSearchParams({ client_id: clientId(), redirect_uri: redirect, response_type: "code", scope: SCOPE, access_type: "offline", prompt: "consent select_account", state: state! });
+    return new Response(null, { status: 302, headers: { ...CORS, location: `https://accounts.google.com/o/oauth2/v2/auth?${q}` } });
+  }
+  if (action === "callback") {
+    const app = (Deno.env.get("OVERRIDE_WEB") ?? "https://cashhwocky.github.io/OverrideMusic/app/") + "signed-in.html";
+    const back = (r: string) => new Response(null, { status: 302, headers: { location: `${app}?r=${r}` } });
+    const state = p.get("state"), code = p.get("code");
+    if (!okState(state) || !code) return back(p.get("error") === "access_denied" ? "cancelled" : "failed");
+    const { status, j } = await google("token", { client_id: clientId(), client_secret: clientSecret(), code, redirect_uri: redirect, grant_type: "authorization_code" });
+    if (status !== 200) return back("failed");
+    const me = await profile(`Bearer ${j.access_token}`);
+    const a: YtAuth = { access: j.access_token, refresh: j.refresh_token, expires: Date.now() + (j.expires_in ?? 3600) * 1000, ...me };
+    await store("POST", "bucket", JSON.stringify({ id: BUCKET, name: BUCKET, public: false })).catch(() => null);
+    const r = await store("POST", `object/${BUCKET}/s-${state}.json`, JSON.stringify({ at: Date.now(), s: await seal(a) }));
+    return back(r.ok ? "ok" : "failed");
+  }
+  if (action === "web-poll") {
+    const state = String(body?.state ?? "");
+    if (!okState(state)) throw new HttpError(400, "Bad sign-in request.");
+    const r = await store("GET", `object/authenticated/${BUCKET}/s-${state}.json`);
+    if (!r.ok) return json({ pending: true });
+    const d = await r.json().catch(() => null);
+    await store("DELETE", `object/${BUCKET}/s-${state}.json`).catch(() => null);
+    const a = d && Date.now() - d.at < 600_000 ? await unseal(d.s) : null;
+    if (!a?.access) throw new HttpError(410, "Sign-in took too long. Try again.");
+    return json({ ok: true, name: a.name, photo: a.photo }, 200, { "x-yt-auth": d.s });
+  }
   // Google's sign-in for TVs: the user enters a code at google.com/device.
   if (action === "login-start") {
     if (!clientId()) throw new HttpError(503, "Sign-in isn't set up on the server yet (missing GOOGLE_CLIENT_ID).");
