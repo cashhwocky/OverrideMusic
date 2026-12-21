@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 env:
-  SIGNER_SHA256: 2f510ac2b8904ce56ec0a5bd290098df2f61e9a250a570cab0396ef8030a3111
+  SIGNER_SHA256: 2c536486996087f7e7c07a29ff66c30fb3817526912b43822ea29c1c3fc4f397
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -161,7 +161,10 @@ jobs:
           sha256sum -c ./*.sha256
           gh release create "$TAG" ./*.apk ./*.sha256 --latest --repo "$GITHUB_REPOSITORY" \
             --title "OverrideMusic $TAG" --target "$GITHUB_SHA" \
-            --notes "Install the signed APK on Android 8.0 or newer. You can start as a guest or connect YouTube Music for liked songs and playlist editing."
+            --notes "New signing key: uninstall your current OverrideMusic first, then install this APK (Android 8.0 or newer). Sign in again and your YouTube Music likes and playlists come back.
+
+- Link web app: Settings shows a code that signs the OverrideMusic web app on iPhone or a computer into the same YouTube Music account.
+- Real YouTube Music like sync (no more duplicate likes) and drag-to-reorder playlists."
 
   verify-installed-release:
     if: github.event_name == 'push' && contains(github.event.head_commit.message, '[verify-apk]')
